@@ -19,6 +19,11 @@ final class PermitNotifier
 {
     public function send(Permit $permit, PermitNotification $notification): void
     {
+        // The Authority's own vehicle: there is no carrier to tell, and its phone is the Authority's.
+        if ($permit->is_institutional) {
+            return;
+        }
+
         $this->sendToOrganization($permit->organization_id, $notification);
     }
 

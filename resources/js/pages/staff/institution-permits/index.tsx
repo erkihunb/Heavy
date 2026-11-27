@@ -35,12 +35,20 @@ export type InstitutionVehicle = {
     id: string;
     plate: string;
     type: string;
-    permit: { number: string; valid_to: DateLabel } | null;
+    /** A permit held, or a request still waiting (pending: no number yet). */
+    permit: {
+        number: string | null;
+        valid_to: DateLabel;
+        pending: boolean;
+    } | null;
 };
 
 type InstitutionPermit = {
     id: string;
-    number: string;
+    /** Null until the request is approved. */
+    number: string | null;
+    /** The request's page in the queue, while it is on its way; null once issued. */
+    showUrl: string | null;
     plates: string[];
     vehicle_type: string | null;
     reason: string;
@@ -62,11 +70,13 @@ const statusTone = (
 ): 'success' | 'danger' | 'info' | 'neutral' =>
     status === 'active'
         ? 'success'
-        : status === 'issued'
+        : status === 'payment_confirmed'
           ? 'info'
-          : status === 'revoked'
-            ? 'danger'
-            : 'neutral';
+          : status === 'issued'
+            ? 'info'
+            : status === 'revoked'
+              ? 'danger'
+              : 'neutral';
 
 /**
  * The permits given to the Authority's own vehicles. Each row's menu prints
@@ -102,7 +112,7 @@ function InstitutionPermitsPage({
         const { confirmed, reason } = await confirm({
             title: t('institution.revoke_title').replace(
                 ':number',
-                permit.number,
+                permit.number ?? '',
             ),
             description: t('institution.revoke_body'),
             confirmLabel: t('institution.revoke'),
@@ -292,7 +302,21 @@ function InstitutionPermitsPage({
                                                         'font-mono text-sm font-semibold whitespace-nowrap text-(--app-foreground)',
                                                     )}
                                                 >
-                                                    {permit.number}
+                                                    {permit.showUrl ? (
+                                                        <Link
+                                                            href={
+                                                                permit.showUrl
+                                                            }
+                                                            className="text-primary underline-offset-4 hover:underline"
+                                                        >
+                                                            {permit.number ??
+                                                                t(
+                                                                    'institution.open_request',
+                                                                )}
+                                                        </Link>
+                                                    ) : (
+                                                        (permit.number ?? '—')
+                                                    )}
                                                 </td>
                                                 <td
                                                     className={cx(

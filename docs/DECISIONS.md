@@ -1393,3 +1393,22 @@ older rows depend on them); what people see is simpler.
   the audit log are never edited or deleted: they are corrected by reversal (revoke, reissue).
 - **Deploys lose nobody's access:** each migration grants a new permission to every role that
   held the permission which covered the action before.
+
+## The Authority's own vehicles go through every step except payment (owner's decision, 2026-11-27)
+
+- **A permit for one of the Authority's own vehicles is requested, not given directly.** On the
+  institution permits page, whoever holds `institution-permits.issue` sends a request for each
+  vehicle (`RequestInstitutionPermit`). It waits in the review queue with every other
+  application and is reviewed, approved or refused by the same people, with the same
+  permissions.
+- **The only difference is the fee.** The Authority does not pay itself, so approval moves the
+  request from "in review" straight to "waiting to be issued" (`payment_confirmed`), with a fee
+  of 0 and a number in the institution series (`INS-…`). The issuer then issues and prints it
+  as usual. No payment is recorded and nobody is notified, since there is no carrier to tell.
+- A request for the Authority's own vehicle **cannot be returned for changes**: there is no
+  applicant's form to correct. It is refused, and a new request can be sent.
+- A vehicle with a request on its way, or a permit in force, for the same days cannot be asked
+  for again.
+- The institution permits page lists the requests on their way (each opens its page in the
+  queue) and the permits issued. Once issued, a permit leaves the review queue and stays on
+  this page, as before. Permits issued directly before this change are unchanged.

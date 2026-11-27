@@ -258,26 +258,31 @@ export default function GiveInstitutionPermits({
                                                             {vehicle.plate}
                                                         </span>
                                                         <span className="block truncate text-xs text-(--app-muted-foreground)">
-                                                            {held
+                                                            {vehicle.permit
+                                                                ?.pending
                                                                 ? t(
-                                                                      'institution.already_holds',
+                                                                      'institution.already_requested',
                                                                   )
-                                                                      .replace(
-                                                                          ':number',
-                                                                          vehicle
-                                                                              .permit
-                                                                              ?.number ??
-                                                                              '',
-                                                                      )
-                                                                      .replace(
-                                                                          ':date',
-                                                                          vehicle
-                                                                              .permit
-                                                                              ?.valid_to
-                                                                              ?.ethiopian_label ??
-                                                                              '',
-                                                                      )
-                                                                : vehicle.type}
+                                                                : held
+                                                                  ? t(
+                                                                        'institution.already_holds',
+                                                                    )
+                                                                        .replace(
+                                                                            ':number',
+                                                                            vehicle
+                                                                                .permit
+                                                                                ?.number ??
+                                                                                '',
+                                                                        )
+                                                                        .replace(
+                                                                            ':date',
+                                                                            vehicle
+                                                                                .permit
+                                                                                ?.valid_to
+                                                                                ?.ethiopian_label ??
+                                                                                '',
+                                                                        )
+                                                                  : vehicle.type}
                                                         </span>
                                                     </span>
                                                 </label>

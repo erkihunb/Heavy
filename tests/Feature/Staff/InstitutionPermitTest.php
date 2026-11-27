@@ -16,10 +16,12 @@ use Illuminate\Support\Facades\Notification;
 use Inertia\Testing\AssertableInertia as Assert;
 
 /*
- * The Authority's own vehicles are registered once and given their permits
- * directly by whoever holds institution-permits.issue: no application,
- * review, approval or payment; a number series and a paper of their own; the
- * same check on the road; and no place in the office's ordinary queues.
+ * The Authority's own vehicles are registered once. A permit for one is
+ * requested by whoever holds institution-permits.issue and goes through
+ * review and approval like any application. It pays no fee: once approved it
+ * goes straight to the issuer, with a number series and a paper of its own
+ * and the same check on the road. Once issued it leaves the office's
+ * ordinary lists for its own page.
  */
 
 beforeEach(function () {
@@ -48,7 +50,31 @@ function institutionPermitInput(Vehicle ...$vehicles): array
     ];
 }
 
-it('is only for people who may give institution permits', function () {
+/** Every step a request goes through in the queue: review, approval, issue. */
+function passInstitutionRequest(Permit $permit, User $by): Permit
+{
+    test()->actingAs($by)->post(route('staff.permits.start-review', $permit))->assertSessionHasNoErrors();
+    test()->actingAs($by)->post(route('staff.permits.approve', $permit))->assertSessionHasNoErrors();
+
+    expect($permit->refresh()->status)->toBe(PermitStatus::PaymentConfirmed);
+
+    test()->actingAs($by)->post(route('staff.permits.issue', $permit))->assertSessionHasNoErrors();
+
+    return $permit->refresh();
+}
+
+/** Requests a permit for one vehicle and takes it through the queue. */
+function giveInstitutionPermit(User $by, Vehicle $vehicle): Permit
+{
+    test()->actingAs($by)->post(route('staff.institution-permits.store'), institutionPermitInput($vehicle))->assertSessionHasNoErrors();
+
+    return passInstitutionRequest(
+        Permit::query()->where('is_institutional', true)->where('status', PermitStatus::Submitted)->latest('id')->firstOrFail(),
+        $by,
+    );
+}
+
+it('is only for people who may request institution permits', function () {
     $this->actingAs(staffUser(Role::Issuer))->get(route('staff.institution-permits.index'))->assertForbidden();
     $this->actingAs(staffUser(Role::Approver))->post(route('staff.institution-permits.store'), [])->assertForbidden();
 
@@ -57,7 +83,7 @@ it('is only for people who may give institution permits', function () {
     $fleet = User::factory()->withTwoFactor()->create();
     $fleet->assignRole($role);
 
-    // Giving permits and seeing the list are two permissions.
+    // Requesting permits and seeing the list are two permissions.
     $this->actingAs($fleet)->get(route('staff.institution-permits.create'))->assertOk();
     $this->actingAs($fleet)->get(route('staff.institution-permits.index'))->assertForbidden();
 
@@ -77,7 +103,7 @@ it('registers the institution\'s vehicles under the Authority itself', function 
         ->assertSessionHasErrors('plate');
 });
 
-it('gives a permit directly: in force at once, free, numbered apart, with no payment or review', function () {
+it('sends a request through review and approval, then straight to the issuer with no payment', function () {
     $vehicle = registerInstitutionVehicle($this->admin, 'AA-3-B12345');
 
     $this->actingAs($this->admin)
@@ -87,41 +113,93 @@ it('gives a permit directly: in force at once, free, numbered apart, with no pay
 
     $permit = Permit::query()->where('is_institutional', true)->firstOrFail();
 
-    expect($permit->status)->toBe(PermitStatus::Issued)
+    // A request like any other: waiting for review, with no number yet.
+    expect($permit->status)->toBe(PermitStatus::Submitted)
+        ->and($permit->permit_number)->toBeNull()
+        ->and($permit->applicant_id)->toBe($this->admin->id);
+
+    // It waits in the review queue with the other applications.
+    $this->actingAs($this->admin)
+        ->get(route('staff.permits.index', ['all' => 1]))
+        ->assertInertia(fn (Assert $page) => $page->has('permits.data', 1)->where('permits.data.0.id', $permit->id));
+
+    // It is not returned for changes: there is no applicant's form to correct.
+    $this->actingAs($this->admin)->post(route('staff.permits.start-review', $permit))->assertSessionHasNoErrors();
+    $this->actingAs($this->admin)
+        ->post(route('staff.permits.request-changes', $permit), ['note' => 'Fix the dates'])
+        ->assertForbidden();
+
+    // Approved, it skips payment: it waits for the issuer, free, numbered in the institution series.
+    $this->actingAs($this->admin)->post(route('staff.permits.approve', $permit))->assertSessionHasNoErrors();
+    $permit->refresh();
+
+    expect($permit->status)->toBe(PermitStatus::PaymentConfirmed)
+        ->and($permit->fee_cents)->toBe(0)
         ->and($permit->permit_number)->toStartWith('INS-')->toEndWith('-0001')
-        ->and($permit->fee_cents)->toBeNull()
+        ->and(Payment::query()->count())->toBe(0);
+
+    // Its page and the issuer's desk open like any other's.
+    $this->actingAs($this->admin)->get(route('staff.permits.show', $permit))->assertOk();
+    $this->actingAs($this->admin)->get(route('staff.permits.issue-desk', $permit))->assertOk();
+
+    $this->actingAs($this->admin)->post(route('staff.permits.issue', $permit))->assertSessionHasNoErrors();
+    $permit->refresh();
+
+    expect($permit->status)->toBe(PermitStatus::Issued)
         ->and($permit->issued_by)->toBe($this->admin->id)
         ->and($permit->route)->toBe('Megenagna to Kality')
         ->and($permit->verification_token_hash)->not->toBeNull()
         ->and($permit->vehicles->pluck('id')->all())->toBe([$vehicle->id])
-        ->and(Payment::query()->count())->toBe(0)
-        ->and($permit->transitions()->count())->toBe(1);
+        ->and(Payment::query()->count())->toBe(0);
+
+    // Nobody outside is told anything: the Authority does not write to itself.
+    Notification::assertNothingSent();
 
     // The paper is its own: the institution title and band, "free", and no receipt line.
-    $html = PermitDocument::html($permit->refresh(), null, 'en');
+    $html = PermitDocument::html($permit, null, 'en');
     expect($html)->toContain('Movement permit for an institution vehicle')
         ->toContain('FREE OF CHARGE')
         ->toContain('Megenagna to Kality')
         ->not->toContain('Payment receipt number');
 
     // The next one continues the institution series; the paid permits' counter is untouched.
-    $second = registerInstitutionVehicle($this->admin, 'AA-3-C54321');
-    $this->actingAs($this->admin)->post(route('staff.institution-permits.store'), institutionPermitInput($second))->assertSessionHasNoErrors();
-    expect(Permit::query()->where('is_institutional', true)->orderByDesc('permit_number')->value('permit_number'))->toEndWith('-0002');
+    $second = giveInstitutionPermit($this->admin, registerInstitutionVehicle($this->admin, 'AA-3-C54321'));
+    expect($second->permit_number)->toEndWith('-0002');
 });
 
-it('gives several vehicles a permit each, or none when one cannot have it', function () {
+it('can be refused like any application', function () {
+    $vehicle = registerInstitutionVehicle($this->admin, 'AA-3-B12345');
+    $this->actingAs($this->admin)->post(route('staff.institution-permits.store'), institutionPermitInput($vehicle));
+    $permit = Permit::query()->where('is_institutional', true)->firstOrFail();
+
+    $this->actingAs($this->admin)->post(route('staff.permits.start-review', $permit))->assertSessionHasNoErrors();
+    $this->actingAs($this->admin)->post(route('staff.permits.reject', $permit), ['note' => 'Not needed'])->assertSessionHasNoErrors();
+
+    expect($permit->refresh()->status)->toBe(PermitStatus::Rejected);
+
+    // Refused, the vehicle can be asked for again.
+    $this->actingAs($this->admin)->post(route('staff.institution-permits.store'), institutionPermitInput($vehicle))->assertSessionHasNoErrors();
+});
+
+it('requests for several vehicles at once, or none when one cannot have it', function () {
     $first = registerInstitutionVehicle($this->admin, 'AA-3-B11111');
     $second = registerInstitutionVehicle($this->admin, 'AA-3-B22222');
 
     $this->actingAs($this->admin)->post(route('staff.institution-permits.store'), institutionPermitInput($first))->assertSessionHasNoErrors();
 
-    // The first already holds one in these days: neither gets a new permit.
+    // The first already has a request on its way for these days: neither is asked for.
     $this->actingAs($this->admin)
         ->post(route('staff.institution-permits.store'), institutionPermitInput($second, $first))
         ->assertSessionHasErrors('vehicles');
 
     expect(Permit::query()->where('is_institutional', true)->count())->toBe(1);
+
+    // Once it is issued, it still cannot be asked for in the same days.
+    passInstitutionRequest(Permit::query()->where('is_institutional', true)->firstOrFail(), $this->admin);
+
+    $this->actingAs($this->admin)
+        ->post(route('staff.institution-permits.store'), institutionPermitInput($first))
+        ->assertSessionHasErrors('vehicles');
 });
 
 it('refuses other people\'s vehicles, past days and periods longer than a year', function () {
@@ -145,8 +223,7 @@ it('refuses other people\'s vehicles, past days and periods longer than a year',
 
 it('passes the check on the road, and fails it once revoked', function () {
     $vehicle = registerInstitutionVehicle($this->admin, 'AA-3-B12345');
-    $this->actingAs($this->admin)->post(route('staff.institution-permits.store'), institutionPermitInput($vehicle));
-    $permit = Permit::query()->where('is_institutional', true)->firstOrFail();
+    $permit = giveInstitutionPermit($this->admin, $vehicle);
 
     $verifier = app(PermitVerifier::class);
     expect($verifier->byNumberAndPlate((string) $permit->permit_number, 'AA-3-B12345')?->id)->toBe($permit->id);
@@ -158,13 +235,13 @@ it('passes the check on the road, and fails it once revoked', function () {
     expect($permit->refresh()->status)->toBe(PermitStatus::Revoked)
         ->and($permit->revocation_reason)->toBe('Vehicle sold');
 
-    // The vehicle is free again for a new permit.
+    // The vehicle is free again for a new request.
     $this->actingAs($this->admin)->post(route('staff.institution-permits.store'), institutionPermitInput($vehicle))->assertSessionHasNoErrors();
 });
 
-it('keeps institution permits out of the office\'s ordinary lists', function () {
+it('keeps issued institution permits out of the office\'s ordinary lists', function () {
     $vehicle = registerInstitutionVehicle($this->admin, 'AA-3-B12345');
-    $this->actingAs($this->admin)->post(route('staff.institution-permits.store'), institutionPermitInput($vehicle));
+    giveInstitutionPermit($this->admin, $vehicle);
 
     expect(Permit::query()->ordinary()->count())->toBe(0);
 
@@ -174,11 +251,12 @@ it('keeps institution permits out of the office\'s ordinary lists', function () 
             ->component('staff/institution-permits/index')
             ->has('permits.data', 1)
             ->where('permits.data.0.in_force', true)
+            ->where('permits.data.0.showUrl', null)
             ->where('permits.data.0.plates', [$vehicle->plate_normalized])
             ->where('vehicleCount', 1));
 
     $this->actingAs($this->admin)
-        ->get(route('staff.permits.index'))
+        ->get(route('staff.permits.index', ['all' => 1]))
         ->assertInertia(fn (Assert $page) => $page->where('permits.data', []));
 });
 
@@ -223,7 +301,7 @@ it('lists, changes and removes the institution\'s vehicles on their own page', f
 
 it('keeps a vehicle that has held a permit, and its plate while the permit is in force', function () {
     $vehicle = registerInstitutionVehicle($this->admin, 'AA-3-B12345');
-    $this->actingAs($this->admin)->post(route('staff.institution-permits.store'), institutionPermitInput($vehicle))->assertSessionHasNoErrors();
+    giveInstitutionPermit($this->admin, $vehicle);
 
     $this->actingAs($this->admin)
         ->put(route('staff.institution-vehicles.update', $vehicle), ['plate' => 'AA-3-B99999', 'vehicle_type_id' => $this->type->id])

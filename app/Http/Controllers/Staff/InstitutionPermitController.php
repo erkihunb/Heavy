@@ -2,7 +2,7 @@
 
 namespace App\Http\Controllers\Staff;
 
-use App\Actions\Institution\IssueInstitutionPermit;
+use App\Actions\Institution\RequestInstitutionPermit;
 use App\Actions\Institution\RevokeInstitutionPermit;
 use App\Domain\Documents\StoredDocument;
 use App\Domain\Institution\InstitutionFleet;
@@ -29,17 +29,26 @@ use Inertia\Response;
 
 /**
  * The permits of the Authority's own vehicles. Whoever holds
- * institution-permits.issue gives a registered vehicle
- * (InstitutionVehicleController) its permit directly, prints its paper, and
- * withdraws it when needed. No application, review, approval or payment is
- * involved.
+ * institution-permits.issue asks for a permit for a registered vehicle
+ * (InstitutionVehicleController). The request goes through the review queue
+ * like any application: reviewed, approved, then issued and printed. It pays
+ * no fee, so an approved request goes straight to the issuer. This page lists
+ * the requests on their way and the permits given, prints their papers and
+ * revokes them.
  */
 class InstitutionPermitController extends Controller
 {
     private const int PER_PAGE = 20;
 
-    /** What an institution permit can be on a given day: in force, starting later, expired or revoked. */
-    private const array STATUSES = [PermitStatus::Active, PermitStatus::Issued, PermitStatus::Expired, PermitStatus::Revoked];
+    /** The filter: on its way, waiting to be issued, in force, starting later, expired, revoked or refused. */
+    private const array STATUSES = [
+        PermitStatus::Submitted, PermitStatus::PaymentConfirmed,
+        PermitStatus::Active, PermitStatus::Issued, PermitStatus::Expired, PermitStatus::Revoked,
+        PermitStatus::Rejected,
+    ];
+
+    /** A request still on its way: the vehicle cannot be asked for again. */
+    private const array PENDING = [PermitStatus::Submitted, PermitStatus::UnderReview, PermitStatus::PaymentConfirmed];
 
     public function index(Request $request): Response
     {
@@ -54,12 +63,14 @@ class InstitutionPermitController extends Controller
 
         $permits = Permit::query()
             ->where('is_institutional', true)
-            ->with(['vehicles.vehicleType', 'issuer:id,name'])
-            ->when($status !== null, fn (Builder $query) => $query->inEffectiveStatus($status))
+            ->whereNotIn('status', PermitStatus::hiddenFromStaff())
+            ->with(['vehicles.vehicleType', 'applicant:id,name'])
+            ->when($status === PermitStatus::Submitted, fn (Builder $query) => $query->whereIn('status', [PermitStatus::Submitted, PermitStatus::UnderReview]))
+            ->when($status !== null && $status !== PermitStatus::Submitted, fn (Builder $query) => $query->inEffectiveStatus($status))
             ->when($search !== '', fn (Builder $query) => $query->where(fn (Builder $query) => $query
                 ->whereLike('permit_number', "%{$search}%")
                 ->orWhereHas('vehicles', fn (Builder $query) => $query->whereLike('plate_normalized', "%{$term}%"))))
-            ->orderByDesc('issued_at')
+            ->orderByDesc('submitted_at')
             ->orderByDesc('id')
             ->paginate(self::PER_PAGE)
             ->withQueryString()
@@ -95,7 +106,7 @@ class InstitutionPermitController extends Controller
             'vehicles' => $vehicles,
             'preselected' => collect($vehicles)->where('id', $chosen)->where('permit', null)->pluck('id')->values()->all(),
             'today' => $today->toDateString(),
-            'maxDays' => IssueInstitutionPermit::MAX_DAYS,
+            'maxDays' => RequestInstitutionPermit::MAX_DAYS,
             'urls' => [
                 'index' => route('staff.institution-permits.index'),
                 'store' => route('staff.institution-permits.store'),
@@ -105,7 +116,7 @@ class InstitutionPermitController extends Controller
         ]);
     }
 
-    public function store(Request $request, IssueInstitutionPermit $issue): RedirectResponse
+    public function store(Request $request, RequestInstitutionPermit $requestPermit): RedirectResponse
     {
         Gate::authorize('issueInstitutional', Permit::class);
 
@@ -134,12 +145,12 @@ class InstitutionPermitController extends Controller
             throw ValidationException::withMessages(['vehicles' => __('institution.errors.not_institution_vehicle')]);
         }
 
-        // Each vehicle gets its own permit and paper; all of them, or none.
-        $issued = DB::transaction(fn (): int => $vehicles
-            ->each(fn (Vehicle $vehicle) => $issue->handle($request->user(), $vehicle, $from, $to, $validated['reason'], $validated['route'] ?? null))
+        // Each vehicle gets its own request (and later its own permit and paper); all of them, or none.
+        $sent = DB::transaction(fn (): int => $vehicles
+            ->each(fn (Vehicle $vehicle) => $requestPermit->handle($request->user(), $vehicle, $from, $to, $validated['reason'], $validated['route'] ?? null))
             ->count());
 
-        return to_route('staff.institution-permits.index')->with('success', trans_choice('institution.messages.issued', $issued, ['count' => $issued]));
+        return to_route('staff.institution-permits.index')->with('success', trans_choice('institution.messages.requested', $sent, ['count' => $sent]));
     }
 
     public function revoke(Request $request, Permit $permit, RevokeInstitutionPermit $revoke): RedirectResponse
@@ -163,7 +174,7 @@ class InstitutionPermitController extends Controller
         return InstitutionFleet::vehicles()
             ->with(['vehicleType', 'permits' => fn ($query) => $query
                 ->where('is_institutional', true)
-                ->where('status', PermitStatus::Issued->value)
+                ->whereIn('status', [PermitStatus::Issued, ...self::PENDING])
                 ->whereDate('valid_to', '>=', $today->toDateString())
                 ->orderBy('valid_to')])
             ->orderBy('plate_normalized')
@@ -178,6 +189,7 @@ class InstitutionPermitController extends Controller
                     'permit' => $permit === null ? null : [
                         'number' => $permit->permit_number,
                         'valid_to' => EthiopianCalendar::present($permit->valid_to, $locale),
+                        'pending' => in_array($permit->status, self::PENDING, true),
                     ],
                 ];
             })
@@ -192,16 +204,20 @@ class InstitutionPermitController extends Controller
         $status = $permit->effectiveStatus($today);
         $ready = StoredDocument::isUsable($permit);
 
+        $pending = in_array($permit->status, self::PENDING, true);
+
         return [
             'id' => $permit->id,
             'number' => $permit->permit_number,
+            // On its way, the request is opened in the queue where it is decided and issued.
+            'showUrl' => $pending && request()->user()?->can('view', $permit) ? route('staff.permits.show', $permit) : null,
             'plates' => $permit->vehicles->pluck('plate_normalized')->all(),
             'vehicle_type' => $permit->vehicles->first()?->typeName($locale),
             'reason' => $permit->reason,
             'route' => $permit->route,
             'valid_from' => EthiopianCalendar::present($permit->valid_from, $locale),
             'valid_to' => EthiopianCalendar::present($permit->valid_to, $locale),
-            'issued_by' => $permit->issuer?->name,
+            'issued_by' => $permit->applicant?->name,
             'status' => $status->value,
             'status_label' => __("institution.statuses.{$status->value}"),
             'in_force' => in_array($status, [PermitStatus::Issued, PermitStatus::Active], true),

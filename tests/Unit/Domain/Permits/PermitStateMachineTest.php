@@ -16,6 +16,7 @@ const ALLOWED_TRANSITIONS = [
     'request changes' => [PermitStatus::UnderReview, PermitStatus::ChangesRequested],
     'reject' => [PermitStatus::UnderReview, PermitStatus::Rejected],
     'approve' => [PermitStatus::UnderReview, PermitStatus::AwaitingPayment],
+    'approve a free institution request' => [PermitStatus::UnderReview, PermitStatus::PaymentConfirmed],
     'resubmit' => [PermitStatus::ChangesRequested, PermitStatus::Submitted],
     // The Registrar deletes a returned request: it stays in the record as withdrawn.
     'withdraw after changes were requested' => [PermitStatus::ChangesRequested, PermitStatus::Withdrawn],

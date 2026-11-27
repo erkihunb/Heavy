@@ -92,6 +92,11 @@ class PermitPolicy
      */
     public function requestChanges(User $user, Permit $permit): Response
     {
+        // A request for the Authority's own vehicle has no applicant's form to correct: it is refused and asked for again.
+        if ($permit->is_institutional) {
+            return Response::deny(__('institution.errors.no_changes'));
+        }
+
         $review = $this->staffWith($user, $permit, Permission::ReviewPermits);
 
         return $review->allowed() ? $review : $this->staffWith($user, $permit, Permission::ApprovePermits);

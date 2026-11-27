@@ -85,7 +85,10 @@ class PermitReviewController extends Controller
 
         $like = fn (string $term): string => '%'.addcslashes($term, '%_\\').'%';
 
-        $permits = Permit::query()->ordinary()
+        $permits = Permit::query()
+            // The Authority's own vehicles are reviewed, approved and issued here too;
+            // once issued they are listed on their own page.
+            ->where(fn (Builder $query) => $query->ordinary()->orWhereNotIn('status', Permit::ISSUED_STATUSES))
             ->with(['vehicles.vehicleType', 'organization', 'branch', 'applicant', 'recommender'])
             ->whereNotIn('status', PermitStatus::hiddenFromStaff())
             // Staff placed at a branch work on that branch's applications only.

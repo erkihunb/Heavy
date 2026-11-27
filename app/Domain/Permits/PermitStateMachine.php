@@ -22,6 +22,8 @@ final class PermitStateMachine
             PermitStatus::ChangesRequested,
             PermitStatus::Rejected,
             PermitStatus::AwaitingPayment,
+            // The Authority's own vehicle pays no fee: approved, it goes straight to the issuer (ApprovePermit).
+            PermitStatus::PaymentConfirmed,
         ],
         PermitStatus::ChangesRequested->value => [PermitStatus::Submitted, PermitStatus::Withdrawn],
         // A receipt sent in for verification, or a payment a cashier takes and records.

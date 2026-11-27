@@ -66,19 +66,28 @@ class ApprovePermit
     private function approve(Permit $permit, User $approver, ?string $note): Permit
     {
         try {
-            return $this->transitions->apply($permit, PermitStatus::AwaitingPayment, $approver, $note, function (Permit $permit) use ($approver): void {
+            // The Authority's own vehicle is free of the service fee: approved, it waits for the issuer, not for payment.
+            $next = $permit->is_institutional ? PermitStatus::PaymentConfirmed : PermitStatus::AwaitingPayment;
+
+            return $this->transitions->apply($permit, $next, $approver, $note, function (Permit $permit) use ($approver): void {
                 // Authoritative: the vehicle rows stay locked until the approval commits.
                 $this->overlap->ensureNoOverlap($permit, lock: true);
 
                 $now = CarbonImmutable::now();
 
-                $permit->fee_cents = $this->fees->requireAmountForPermit(
-                    $permit,
-                    $now->setTimezone(config('localization.display_timezone')),
-                );
+                if ($permit->is_institutional) {
+                    $permit->fee_cents = 0;
+                    $permit->permit_number = $this->numbers->nextInstitutional($now);
+                } else {
+                    $permit->fee_cents = $this->fees->requireAmountForPermit(
+                        $permit,
+                        $now->setTimezone(config('localization.display_timezone')),
+                    );
 
-                // The number carries the branch the application was made at.
-                $permit->permit_number = $this->numbers->next($now, $permit->branch_id === null ? null : Branch::query()->find($permit->branch_id), $permit->permit_type);
+                    // The number carries the branch the application was made at.
+                    $permit->permit_number = $this->numbers->next($now, $permit->branch_id === null ? null : Branch::query()->find($permit->branch_id), $permit->permit_type);
+                }
+
                 $permit->approved_by = $approver->id;
                 $permit->approved_at = $now;
             });

@@ -2,15 +2,14 @@
 
 namespace App\Actions\Institution;
 
-use App\Actions\Permits\IssuePermit;
 use App\Domain\Institution\InstitutionFleet;
 use App\Domain\Permits\OverlapGuard;
-use App\Domain\Permits\PermitNumberGenerator;
 use App\Domain\Permits\PermitTransitions;
 use App\Domain\Permits\PermitVehicles;
 use App\Enums\Permission;
 use App\Enums\PermitStatus;
 use App\Enums\PermitType;
+use App\Exceptions\OverlappingPermit;
 use App\Exceptions\PermitRuleViolation;
 use App\Models\Permit;
 use App\Models\User;
@@ -22,29 +21,27 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Gives one of the Authority's own vehicles its permit, directly: no
- * application, review, approval or payment. The permit is in force at once,
- * numbered in the institution series, with a QR code and a paper of its own.
- * Everything else a permit does still holds: a vehicle carries one permit at
- * a time, it expires on its last day, it can be revoked, and it is checked
- * on the road like any other.
+ * Asks for a permit for one of the Authority's own vehicles. The request
+ * goes through every step an application does: it waits in the review
+ * queue, is reviewed and approved (or refused) by the same people. Only the
+ * fee is different: the Authority does not pay itself, so an approved
+ * request goes straight to the issuer to be printed (ApprovePermit), with a
+ * number in the institution series.
  */
-final class IssueInstitutionPermit
+final class RequestInstitutionPermit
 {
     /** The longest an institution permit may run: a year. */
     public const int MAX_DAYS = 366;
 
     public function __construct(
-        private readonly PermitNumberGenerator $numbers,
         private readonly PermitVehicles $vehicles,
         private readonly OverlapGuard $overlap,
         private readonly PermitTransitions $transitions,
-        private readonly IssuePermit $issue,
     ) {}
 
-    public function handle(User $issuer, Vehicle $vehicle, CarbonImmutable $validFrom, CarbonImmutable $validTo, string $reason, ?string $route = null): Permit
+    public function handle(User $staff, Vehicle $vehicle, CarbonImmutable $validFrom, CarbonImmutable $validTo, string $reason, ?string $route = null): Permit
     {
-        Gate::forUser($issuer)->authorize(Permission::IssueInstitutionPermits->value);
+        Gate::forUser($staff)->authorize(Permission::IssueInstitutionPermits->value);
 
         $organization = InstitutionFleet::organization();
 
@@ -57,9 +54,7 @@ final class IssueInstitutionPermit
         }
 
         try {
-            return DB::transaction(function () use ($issuer, $vehicle, $organization, $validFrom, $validTo, $reason, $route): Permit {
-                $now = CarbonImmutable::now();
-
+            return DB::transaction(function () use ($staff, $vehicle, $organization, $validFrom, $validTo, $reason, $route): Permit {
                 $permit = new Permit([
                     'permit_type' => PermitType::FullDay,
                     'reason' => trim($reason),
@@ -69,25 +64,36 @@ final class IssueInstitutionPermit
                 $permit->is_institutional = true;
                 $permit->route = filled($route) ? trim((string) $route) : null;
                 $permit->organization_id = $organization->id;
-                // Nobody applied: the member of staff who gave it stands in every place a person is named.
-                $permit->applicant_id = $issuer->id;
-                $permit->approved_by = $issuer->id;
-                $permit->issued_by = $issuer->id;
-                $permit->submitted_at = $now;
-                $permit->approved_at = $now;
-                $permit->issued_at = $now;
-                $permit->status = PermitStatus::Issued;
-                $permit->permit_number = $this->numbers->nextInstitutional($now);
+                // Nobody outside applied: the member of staff who asked stands as the applicant,
+                // and the request is seen at their branch like one they registered.
+                $permit->applicant_id = $staff->id;
+                $permit->branch_id = $staff->branch_id;
+                $permit->submitted_at = CarbonImmutable::now();
+                $permit->status = PermitStatus::Submitted;
                 $permit->save();
 
                 $this->vehicles->replace($permit, $vehicle->id, []);
-                $this->overlap->ensureNoOverlap($permit, lock: true);
-                $this->transitions->record($permit, null, PermitStatus::Issued, $issuer, __('institution.history.issued', [], 'en'));
-                $this->issue->handle($permit);
+                // Early feedback only; the check that counts is made at approval.
+                $this->overlap->ensureNoOverlap($permit);
+
+                // A request already on its way for these days: the vehicle is not asked for twice.
+                $waiting = Permit::query()
+                    ->where('is_institutional', true)
+                    ->whereKeyNot($permit->id)
+                    ->whereIn('status', [PermitStatus::Submitted, PermitStatus::UnderReview, PermitStatus::PaymentConfirmed])
+                    ->whereDate('valid_from', '<=', $validTo->toDateString())
+                    ->whereDate('valid_to', '>=', $validFrom->toDateString())
+                    ->whereHas('vehicles', fn ($query) => $query->whereKey($vehicle->id))
+                    ->exists();
+
+                if ($waiting) {
+                    throw new PermitRuleViolation('overlap');
+                }
+                $this->transitions->record($permit, null, PermitStatus::Submitted, $staff, __('institution.history.requested', [], 'en'));
 
                 return $permit;
             });
-        } catch (PermitRuleViolation|QueryException $exception) {
+        } catch (OverlappingPermit|PermitRuleViolation|QueryException $exception) {
             // The vehicle already holds a permit in these days (the rule, or the database's own guard).
             if ($exception instanceof QueryException && ! str_contains($exception->getMessage(), 'permit_vehicles')) {
                 throw $exception;
