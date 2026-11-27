@@ -1412,3 +1412,20 @@ older rows depend on them); what people see is simpler.
 - The institution permits page lists the requests on their way (each opens its page in the
   queue) and the permits issued. Once issued, a permit leaves the review queue and stays on
   this page, as before. Permits issued directly before this change are unchanged.
+
+## Editing and deleting a permit before it is issued (owner's decision, 2026-11-28)
+
+- **`permits.update-registered` ("Edit permits not yet issued") and `permits.delete-registered`
+  ("Delete permits not yet issued") reach every stage before issue**: draft, waiting for
+  review, in review, returned for changes, waiting for payment, payment being checked and
+  waiting to be issued. Before, they reached drafts and returned requests only.
+- An edit leaves the request where it was in the process; only a draft or a returned request
+  is sent (again). A request that already holds its vehicles is checked again for overlaps;
+  one still waiting for payment is charged by its corrected details; a payment already made
+  is not changed. Each such edit is written to the audit log (`permit.corrected`).
+- A delete makes the request withdrawn: it stays in the record, with any payment recorded.
+- **An issued permit (in force, expired or revoked) is never edited or deleted**: it is
+  revoked or reissued, so its printed paper and QR code stay true. Refused and withdrawn
+  requests stay closed.
+- Edit and Delete show on the request's page in the queue and on every desk page (review,
+  payment, issue) for whoever holds the permission.

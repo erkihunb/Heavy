@@ -608,6 +608,7 @@ return [
             'payment.recorded' => 'ክፍያ በመሥሪያ ቤቱ ተመዘገበ',
             'payment.taken_at_intake' => 'ከማመልከቻ ጋር ደረሰኝ ተያያዘ',
             'permit.commented' => 'በማመልከቻ ላይ አስተያየት ተሰጠ',
+            'permit.corrected' => 'ማመልከቻው ከመሰጠቱ በፊት ተስተካከለ',
             'permit.reviewed' => 'ማመልከቻው ተመርምሮ የውሳኔ ሐሳብ ቀረበ',
             'permit.sent_for_review' => 'ለገምጋሚዎች ሀሳብ እንዲሰጡ ተላከ',
             'payment.rejected' => 'የቀረበው ክፍያ ውድቅ ተደረገ',

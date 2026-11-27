@@ -117,14 +117,14 @@ it('edits and submits the request for the applicant', function () {
         ->and($permit->applicant_id)->toBe($this->applicant->id)
         ->and(PermitStatusTransition::query()->where('permit_id', $permit->id)->latest('id')->first()->actor_id)->toBe($this->registrar->id);
 
-    // Submitted: no more changes from the office.
+    // Submitted: it is not sent twice, but it may still be corrected until it is issued.
     $this->actingAs($this->registrar)
         ->post(route('admin.permits.submit', $permit))
         ->assertForbidden();
 
     $this->actingAs($this->registrar)
         ->get(route('admin.permits.edit', $permit))
-        ->assertForbidden();
+        ->assertOk();
 });
 
 it('offers only the organization\'s own vehicles', function () {

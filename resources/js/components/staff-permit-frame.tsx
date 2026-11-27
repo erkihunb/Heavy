@@ -1,5 +1,11 @@
-import { Head, Link } from '@inertiajs/react';
-import { ArrowLeft, ChevronRight, TriangleAlert } from 'lucide-react';
+import { Head, Link, usePage } from '@inertiajs/react';
+import {
+    ArrowLeft,
+    ChevronRight,
+    Pencil,
+    Trash2,
+    TriangleAlert,
+} from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Table, TBody, Td, Th, THead, Tr } from '@/components/data-table';
 import { DualDate } from '@/components/dual-date';
@@ -23,6 +29,12 @@ export type Desk = {
     pending: boolean;
     /** The permit is issued: the page is for revoking or reissuing it, when needed. */
     afterIssue?: boolean;
+};
+
+export type PermitCorrection = {
+    edit: string | null;
+    open: string;
+    delete: boolean;
 };
 
 /**
@@ -50,6 +62,9 @@ export function StaffPermitFrame({
     const { t } = useTranslation();
     const args = { permit: permit.id };
     const conflicts = vehicleHistory.filter((vehicle) => vehicle.has_conflict);
+    // A request not issued yet this person may edit or delete (PermitReviewController::correction).
+    const { correction } = usePage<{ correction?: PermitCorrection | null }>()
+        .props;
 
     const breadcrumbs: BreadcrumbItem[] = [
         { title: t('permits.staff.queue_title'), href: index() },
@@ -89,6 +104,30 @@ export function StaffPermitFrame({
                         })}
                     </p>
                 ))}
+
+                {correction &&
+                    !['draft', 'changes_requested'].includes(permit.status) && (
+                        <div className="flex flex-wrap gap-3">
+                            {correction.edit && (
+                                <Button asChild variant="outline">
+                                    <Link href={correction.edit}>
+                                        <Pencil aria-hidden="true" />
+                                        {t('permits.actions.edit')}
+                                    </Link>
+                                </Button>
+                            )}
+                            {correction.delete && (
+                                <Button asChild variant="outline">
+                                    <Link href={correction.open}>
+                                        <Trash2 aria-hidden="true" />
+                                        {t(
+                                            'permits.correction.open_with_delete',
+                                        )}
+                                    </Link>
+                                </Button>
+                            )}
+                        </div>
+                    )}
 
                 {children}
 

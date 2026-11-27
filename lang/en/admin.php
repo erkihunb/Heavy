@@ -608,6 +608,7 @@ return [
             'payment.recorded' => 'Payment recorded at the office',
             'payment.taken_at_intake' => 'Receipt taken with the request',
             'permit.commented' => 'Comment on an application',
+            'permit.corrected' => 'Request corrected before issue',
             'permit.reviewed' => 'Application reviewed',
             'permit.sent_for_review' => 'Sent to reviewers for an opinion',
             'payment.rejected' => 'Payment rejected',

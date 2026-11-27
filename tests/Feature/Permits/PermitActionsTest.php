@@ -218,7 +218,7 @@ describe('UpdateDraftPermit', function () {
             ->and(permitHistory($permit))->toBe([]);
     });
 
-    it('refuses to change an application in any other stage', function (PermitStatus $status) {
+    it('refuses to change an application that is issued or closed', function (PermitStatus $status) {
         $permit = Permit::factory()->forVehicles($this->vehicle)->create(['status' => $status]);
         $other = Vehicle::factory()->for($this->organization)->create();
         $reason = $permit->reason;
@@ -228,10 +228,24 @@ describe('UpdateDraftPermit', function () {
         expect($permit->refresh()->reason)->toBe($reason)
             ->and(permitVehicleRows($permit)->pluck('vehicle_id')->all())->toBe([$this->vehicle->id]);
     })->with([
-        PermitStatus::Submitted,
-        PermitStatus::UnderReview,
         PermitStatus::Rejected,
         PermitStatus::Withdrawn,
+        PermitStatus::Issued,
+        PermitStatus::Expired,
+        PermitStatus::Revoked,
+    ]);
+
+    it('changes an application at any stage before issue, leaving its stage', function (PermitStatus $status) {
+        $permit = Permit::factory()->forVehicles($this->vehicle)->create(['status' => $status]);
+        $other = Vehicle::factory()->for($this->organization)->create();
+
+        app(UpdateDraftPermit::class)->handle($permit, permitData($other));
+
+        expect($permit->refresh()->status)->toBe($status)
+            ->and(permitVehicleRows($permit)->pluck('vehicle_id')->all())->toBe([$other->id]);
+    })->with([
+        PermitStatus::Submitted,
+        PermitStatus::UnderReview,
     ]);
 
     it('refuses an invalid period and vehicles of another organization', function () {

@@ -128,11 +128,17 @@ describe('the Registrar', function () {
         $this->actingAs($this->registrar)
             ->get(route('admin.permits.show', $permit))
             ->assertInertia(fn (Assert $page) => $page
-                ->where('actions', ['update' => false, 'submit' => false, 'delete' => false]));
+                ->where('actions', ['update' => true, 'submit' => false, 'delete' => true]));
     });
 
-    it('has no edit page after the submission', function () {
+    it('may still correct a request after the submission, until it is issued', function () {
         $permit = Permit::factory()->forVehicles($this->vehicle)->submitted()->create(['applicant_id' => $this->applicant->id]);
+
+        $this->actingAs($this->registrar)
+            ->get(route('admin.permits.edit', $permit))
+            ->assertOk();
+
+        $permit->forceFill(['status' => PermitStatus::Issued])->save();
 
         $this->actingAs($this->registrar)
             ->get(route('admin.permits.edit', $permit))

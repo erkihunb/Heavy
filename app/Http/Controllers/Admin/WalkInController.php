@@ -123,11 +123,11 @@ class WalkInController extends Controller
             $updateDraftPermit->handle($permit, $request->toData($resolved), keepBranch: true);
         });
 
-        return to_route('admin.permits.show', $permit)->with('success', __('permits.messages.draft_saved'));
+        return to_route('admin.permits.show', $permit)->with('success', __($permit->refresh()->status->isEditable() ? 'permits.messages.draft_saved' : 'permits.messages.corrected'));
     }
 
     /**
-     * Delete a draft or returned request: it becomes withdrawn and stays in the record.
+     * Delete a request not issued yet: it becomes withdrawn and stays in the record.
      */
     public function destroy(Request $request, Permit $permit, WithdrawPermit $withdrawPermit): RedirectResponse
     {

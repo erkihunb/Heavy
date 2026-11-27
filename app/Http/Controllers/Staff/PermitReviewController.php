@@ -307,23 +307,30 @@ class PermitReviewController extends Controller
     }
 
     /**
-     * A draft or returned request this person may correct: where to edit it
-     * and where to send it again or delete it (the Registrar's pages).
+     * A request not issued yet that this person may correct or delete: where
+     * to edit it and where to send it again or delete it (the Registrar's pages).
      *
-     * @return array{edit: string, open: string, delete: bool}|null
+     * @return array{edit: string|null, open: string, delete: bool}|null
      */
     private function correction(?User $user, Permit $permit): ?array
     {
         $applicant = $permit->applicant;
 
-        if ($user === null || $applicant === null || ! Gate::forUser($user)->allows('updateFor', [$permit, $applicant])) {
+        if ($user === null || $applicant === null) {
+            return null;
+        }
+
+        $edit = Gate::forUser($user)->allows('updateFor', [$permit, $applicant]);
+        $delete = Gate::forUser($user)->allows('deleteFor', [$permit, $applicant]);
+
+        if (! $edit && ! $delete) {
             return null;
         }
 
         return [
-            'edit' => route('admin.permits.edit', $permit),
+            'edit' => $edit ? route('admin.permits.edit', $permit) : null,
             'open' => route('admin.permits.show', $permit),
-            'delete' => Gate::forUser($user)->allows('deleteFor', [$permit, $applicant]),
+            'delete' => $delete,
         ];
     }
 

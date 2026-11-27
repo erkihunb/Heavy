@@ -38,6 +38,24 @@ enum PermitStatus: string
     }
 
     /**
+     * Not issued yet and not closed: staff holding the permission may still
+     * correct the request or delete it (owner's decision, 2026-11-27). Once
+     * issued, a permit is corrected only by revoking or reissuing it.
+     */
+    public function isCorrectable(): bool
+    {
+        return in_array($this, [
+            self::Draft,
+            self::Submitted,
+            self::UnderReview,
+            self::ChangesRequested,
+            self::AwaitingPayment,
+            self::PaymentSubmitted,
+            self::PaymentConfirmed,
+        ], true);
+    }
+
+    /**
      * The permit reserves its vehicles for its dates (spec §4.1).
      */
     public function blocksVehicles(): bool

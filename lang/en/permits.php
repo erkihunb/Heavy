@@ -201,6 +201,7 @@ return [
     'messages' => [
         'deleted' => 'The request was deleted. It stays in the record as withdrawn.',
         'draft_saved' => 'Draft saved. Review it and submit when ready.',
+        'corrected' => 'The request was corrected. It stays where it was in the process.',
         'submitted' => 'Application submitted.',
         'review_started' => 'Review started.',
         'recommended' => 'Your review is saved. The Approver will see it.',

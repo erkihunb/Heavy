@@ -20,6 +20,8 @@ enum AuditEvent: string
     // recorded; kept so audit-log rows written before that change keep their label.
     case PaymentTakenAtIntake = 'payment.taken_at_intake';
     case PermitCommented = 'permit.commented';
+    // A request corrected after it reached the Authority, before it was issued.
+    case PermitCorrected = 'permit.corrected';
     // A Reviewer's assessment and recommendation to the Approver.
     case PermitReviewed = 'permit.reviewed';
     // An Approver asking chosen Reviewers for an opinion.

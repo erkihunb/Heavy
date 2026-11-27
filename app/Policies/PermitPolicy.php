@@ -262,26 +262,42 @@ class PermitPolicy
 
     /**
      * Correcting the request: a draft by whoever registers requests or may
-     * correct them, a request returned for changes by whoever may correct it.
+     * correct them; at any later stage before it is issued, by whoever may
+     * correct requests.
      */
     public function updateFor(User $user, Permit $permit, User $applicant): Response
     {
         return $permit->status === PermitStatus::Draft
             ? $this->forApplicant($user, $permit, $applicant, [PermitStatus::Draft], [Permission::RegisterApplicants, Permission::UpdateRegisteredPermits])
-            : $this->forApplicant($user, $permit, $applicant, [PermitStatus::ChangesRequested], [Permission::UpdateRegisteredPermits]);
-    }
-
-    public function submitFor(User $user, Permit $permit, User $applicant): Response
-    {
-        return $this->updateFor($user, $permit, $applicant);
+            : $this->forApplicant($user, $permit, $applicant, $this->correctableStatuses(), [Permission::UpdateRegisteredPermits]);
     }
 
     /**
-     * Deleting a draft or returned request: it is withdrawn and stays in the record.
+     * Sending the request (again): a draft, or a request returned for changes.
+     */
+    public function submitFor(User $user, Permit $permit, User $applicant): Response
+    {
+        return $permit->status->isEditable()
+            ? $this->updateFor($user, $permit, $applicant)
+            : $this->forApplicant($user, $permit, $applicant, [], [Permission::UpdateRegisteredPermits]);
+    }
+
+    /**
+     * Deleting a request at any stage before it is issued: it is withdrawn and stays in the record.
      */
     public function deleteFor(User $user, Permit $permit, User $applicant): Response
     {
-        return $this->forApplicant($user, $permit, $applicant, [PermitStatus::Draft, PermitStatus::ChangesRequested], [Permission::DeleteRegisteredPermits]);
+        return $this->forApplicant($user, $permit, $applicant, $this->correctableStatuses(), [Permission::DeleteRegisteredPermits]);
+    }
+
+    /**
+     * The stages at which a request may still be corrected or deleted.
+     *
+     * @return list<PermitStatus>
+     */
+    private function correctableStatuses(): array
+    {
+        return array_values(array_filter(PermitStatus::cases(), fn (PermitStatus $status): bool => $status->isCorrectable()));
     }
 
     /**

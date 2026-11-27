@@ -22,15 +22,18 @@ final class PermitStateMachine
             PermitStatus::ChangesRequested,
             PermitStatus::Rejected,
             PermitStatus::AwaitingPayment,
+            // Deleted by staff who may (permits.delete-registered): it stays in the record.
+            PermitStatus::Withdrawn,
             // The Authority's own vehicle pays no fee: approved, it goes straight to the issuer (ApprovePermit).
             PermitStatus::PaymentConfirmed,
         ],
         PermitStatus::ChangesRequested->value => [PermitStatus::Submitted, PermitStatus::Withdrawn],
         // A receipt sent in for verification, or a payment a cashier takes and records.
-        PermitStatus::AwaitingPayment->value => [PermitStatus::PaymentSubmitted, PermitStatus::PaymentConfirmed],
-        PermitStatus::PaymentSubmitted->value => [PermitStatus::PaymentConfirmed, PermitStatus::AwaitingPayment],
+        // Each stage before issue may also be deleted (withdrawn) by staff who may.
+        PermitStatus::AwaitingPayment->value => [PermitStatus::PaymentSubmitted, PermitStatus::PaymentConfirmed, PermitStatus::Withdrawn],
+        PermitStatus::PaymentSubmitted->value => [PermitStatus::PaymentConfirmed, PermitStatus::AwaitingPayment, PermitStatus::Withdrawn],
         // An Issuer checks the paid application, then issues and prints the permit.
-        PermitStatus::PaymentConfirmed->value => [PermitStatus::Issued],
+        PermitStatus::PaymentConfirmed->value => [PermitStatus::Issued, PermitStatus::Withdrawn],
         PermitStatus::Issued->value => [PermitStatus::Expired, PermitStatus::Revoked],
         PermitStatus::Active->value => [PermitStatus::Expired, PermitStatus::Revoked],
         // Terminal.
