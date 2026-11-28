@@ -78,14 +78,12 @@ type Props = {
         decide: boolean;
         return: boolean;
         resubmit: boolean;
-        sendForReview: boolean;
         recordPayment: boolean;
         issue: boolean;
         download: boolean;
     };
     reviewable: string[];
     review: {
-        sent: { name: string; answered: boolean }[];
         opinions: {
             reviewer: string;
             recommendation: string;
@@ -94,11 +92,9 @@ type Props = {
             at: string | null;
         }[];
     };
-    reviewers: { id: number; name: string }[];
     recommendations: string[];
     receiptMaxKilobytes: number;
     urls: {
-        sendForReview: string;
         recommend: string;
         approve: string;
         reject: string;
@@ -127,7 +123,6 @@ function LetterPage({
     can,
     reviewable,
     review,
-    reviewers,
     recommendations,
     receiptMaxKilobytes,
     urls,
@@ -135,13 +130,13 @@ function LetterPage({
     const { t } = useTranslation();
     const { confirm } = useConfirm();
     // The person who decides chooses among every waiting vehicle; a reviewer
-    // only among those sent to them.
+    // among those they may give an opinion on.
     const waiting = useMemo(
         () =>
-            can.decide || can.sendForReview
+            can.decide
                 ? permits.filter((row) => row.undecided).map((row) => row.id)
                 : reviewable,
-        [permits, reviewable, can.decide, can.sendForReview],
+        [permits, reviewable, can.decide],
     );
     const [chosen, setChosen] = useState<string[]>([]);
     // Only vehicles still waiting for a decision can be chosen.
@@ -151,11 +146,9 @@ function LetterPage({
     );
     const [assessment, setAssessment] = useState('');
     const [decisionNote, setDecisionNote] = useState('');
-    const [askReviewers, setAskReviewers] = useState<number[]>([]);
     const [busy, setBusy] = useState(false);
     const [errors, setErrors] = useState<Record<string, string>>({});
-    const choosing =
-        can.recommend || can.decide || can.sendForReview || can.return;
+    const choosing = can.recommend || can.decide || can.return;
 
     const toggle = (id: string, on: boolean) =>
         setChosen((current) =>
@@ -175,7 +168,6 @@ function LetterPage({
                 setChosen([]);
                 setAssessment('');
                 setDecisionNote('');
-                setAskReviewers([]);
             },
         });
 
@@ -552,7 +544,7 @@ function LetterPage({
                 </div>
 
                 <aside className="space-y-6 xl:sticky xl:top-20">
-                    {(can.decide || can.sendForReview) && (
+                    {can.decide && (
                         <section className={panel}>
                             <h2 className="text-section-title">
                                 {t('letters.review.opinions')}
@@ -590,108 +582,6 @@ function LetterPage({
                                     ))}
                                 </ul>
                             )}
-                            {review.sent.length > 0 && (
-                                <p className="text-xs text-muted-foreground">
-                                    {t('letters.review.sent_to')}:{' '}
-                                    {review.sent
-                                        .map(
-                                            (person) =>
-                                                person.name +
-                                                ' (' +
-                                                t(
-                                                    person.answered
-                                                        ? 'letters.review.answered'
-                                                        : 'letters.review.waiting',
-                                                ) +
-                                                ')',
-                                        )
-                                        .join(', ')}
-                                </p>
-                            )}
-                        </section>
-                    )}
-
-                    {can.sendForReview && (
-                        <section className={panel}>
-                            <div className="space-y-1">
-                                <h2 className="text-section-title">
-                                    {t('letters.review.title')}
-                                </h2>
-                                <p className="text-xs text-muted-foreground">
-                                    {t('letters.review.hint')}
-                                </p>
-                            </div>
-                            {reviewers.length === 0 ? (
-                                <p className="text-sm text-muted-foreground">
-                                    {t('letters.review.none')}
-                                </p>
-                            ) : (
-                                <fieldset className="space-y-2">
-                                    <legend className="mb-1 text-sm font-medium text-foreground">
-                                        {t('letters.review.reviewers')}
-                                    </legend>
-                                    {reviewers.map((person) => (
-                                        <label
-                                            key={person.id}
-                                            className="flex items-center gap-2 text-sm text-foreground"
-                                        >
-                                            <Checkbox
-                                                aria-label={person.name}
-                                                checked={askReviewers.includes(
-                                                    person.id,
-                                                )}
-                                                onCheckedChange={(on) =>
-                                                    setAskReviewers(
-                                                        (current) =>
-                                                            on === true
-                                                                ? [
-                                                                      ...current.filter(
-                                                                          (
-                                                                              id,
-                                                                          ) =>
-                                                                              id !==
-                                                                              person.id,
-                                                                      ),
-                                                                      person.id,
-                                                                  ]
-                                                                : current.filter(
-                                                                      (id) =>
-                                                                          id !==
-                                                                          person.id,
-                                                                  ),
-                                                    )
-                                                }
-                                            />
-                                            {person.name}
-                                        </label>
-                                    ))}
-                                    {errors.reviewers && (
-                                        <p className="text-sm text-destructive">
-                                            {errors.reviewers}
-                                        </p>
-                                    )}
-                                </fieldset>
-                            )}
-                            <Button
-                                type="button"
-                                variant="outline"
-                                className="w-full"
-                                disabled={
-                                    busy ||
-                                    selected.length === 0 ||
-                                    askReviewers.length === 0
-                                }
-                                onClick={() =>
-                                    send(urls.sendForReview, {
-                                        permits: selected,
-                                        reviewers: askReviewers.map(String),
-                                    })
-                                }
-                            >
-                                {t('letters.review.submit', {
-                                    count: selected.length,
-                                })}
-                            </Button>
                         </section>
                     )}
 

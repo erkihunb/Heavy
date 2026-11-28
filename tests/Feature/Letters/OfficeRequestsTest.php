@@ -98,5 +98,5 @@ it('shows a letter waiting for a decision as one row that opens the letter', fun
 
     $this->actingAs($this->approver)
         ->get(route('letters.show', $this->letter))
-        ->assertInertia(fn (Assert $page) => $page->where('can.sendForReview', true));
+        ->assertInertia(fn (Assert $page) => $page->where('can.decide', true)->missing('can.sendForReview'));
 });

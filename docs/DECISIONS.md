@@ -1258,6 +1258,9 @@ and `opacity`.
 
 ## Asking Reviewers for an opinion; the decision never waits (owner's decision, 2026-11-18)
 
+> **Superseded on 2026-11-28** by "Every request goes straight to the Reviewers" below: the
+> "send for review" step and the choice of Reviewers were removed. The rest still holds.
+
 The owner's aim for the whole system: heavy vehicles move in Addis Ababa only in set hours, and
 a permit is given when a compelling need arises. The system must stay very simple for its users.
 
@@ -1370,9 +1373,9 @@ older rows depend on them); what people see is simpler.
   letter's page, opens each vehicle to correct it, and sends them all again with one button
   (`letters.return`, `letters.resubmit`).
 - **The queue opens the letter.** A letter's vehicles waiting for a decision are one row in the
-  queue, which opens the letter's page, where the person who decides finds "Send for review",
-  "Return for changes", approve and refuse. A Reviewer who does not decide still sees each
-  vehicle sent to them, and its row opens the letter too.
+  queue, which opens the letter's page, where the person who decides finds "Return for
+  changes", approve and refuse. A Reviewer who does not decide sees the same one row (since
+  2026-11-28; before, one row per vehicle sent to them).
 
 
 ## Every action its own permission; every record its CRUD (owner's decision, 2026-11-20)
@@ -1429,3 +1432,25 @@ older rows depend on them); what people see is simpler.
   requests stay closed.
 - Edit and Delete show on the request's page in the queue and on every desk page (review,
   payment, issue) for whoever holds the permission.
+
+## Every request goes straight to the Reviewers (owner's decision, 2026-11-28)
+
+The owner (Amharic): change the way the approver chose Reviewers and sent a request for review
+before approving; every request goes directly to the Reviewers, and the approver may approve
+whether or not the Reviewers' review has been recorded.
+
+- **No "send for review" step.** The letter page's "Send for review" panel, the reviewer
+  picker, the route `letters.send-for-review`, `SendLetterForReview`, the policy ability
+  `sendForReview` and `Permit::wasSentForReviewTo()` / `sentForReviewTo` are gone.
+- **Every Reviewer sees every request.** A request waiting for a decision (submitted or under
+  review) is in the queue of everyone holding `permits.review` or `permits.approve` whose
+  branch scope covers it, and any of them with `permits.review` may record an opinion
+  (`recommend`) on any of its vehicles, without being asked. A letter waiting for a decision
+  is one row in everyone's queue, opening the letter's page.
+- **The decision never waits.** Whoever holds `permits.approve` may approve, refuse or return
+  the vehicles at any time: with no opinion, or after one, whatever it recommends. The
+  opinions recorded in the current round are shown beside the decision on the letter's page.
+- **Kept for the record.** The table `permit_review_requests` and the rows already in it are
+  left untouched (nothing reads them now), and the audit event `permit.sent_for_review` keeps
+  its label so earlier audit-log rows still read correctly. No migration is needed.
+- Reviewers are still not sent a notice for each new request: the queue is the signal.

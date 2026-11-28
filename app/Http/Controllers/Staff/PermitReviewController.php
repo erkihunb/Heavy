@@ -107,11 +107,11 @@ class PermitReviewController extends Controller
             ->when($submittedFrom !== null, fn (Builder $query) => $query->where('submitted_at', '>=', $submittedFrom->startOfDay()->utc()))
             ->when($submittedTo !== null, fn (Builder $query) => $query->where('submitted_at', '<=', $submittedTo->endOfDay()->utc()))
             // A letter's vehicles are decided, paid for and issued together: while waiting
-            // for one of those, they are one row — the first vehicle at that stage. A Reviewer
-            // who does not decide sees each vehicle sent to them instead.
+            // for one of those, they are one row — the first vehicle at that stage — for
+            // everyone, Reviewers included.
             ->where(fn (Builder $query) => $query
                 ->whereNull('request_letter_id')
-                ->orWhereNotIn('status', $this->collapsed($request->user()))
+                ->orWhereNotIn('status', self::LETTER_STAGES)
                 ->orWhereNotExists(fn ($sibling) => $sibling
                     ->selectRaw('1')
                     ->from('permits as sibling')
@@ -129,7 +129,7 @@ class PermitReviewController extends Controller
             ->withQueryString();
 
         // Worked out before the rows become resources (that replaces them in the paginator).
-        $letterPayments = $this->letterPayments($permits->getCollection(), $this->collapsed($request->user()));
+        $letterPayments = $this->letterPayments($permits->getCollection());
 
         return Inertia::render('staff/permits/index', [
             'permits' => PermitResource::collection($permits),
@@ -147,30 +147,15 @@ class PermitReviewController extends Controller
     }
 
     /**
-     * Limits the queue to what waits for the person's desks. A Reviewer who
-     * does not decide sees, of a letter's vehicles waiting for review, only
-     * those an Approver sent them for an opinion (requests without a letter,
-     * from before letters, stay open to every Reviewer).
+     * Limits the queue to what waits for the person's desks. Every request
+     * waiting for a decision is on every Reviewer's and Approver's desk: no
+     * one has to send it to them first.
      *
      * @param  Builder<Permit>  $query
      */
     private function onDesk(Builder $query, User $user): void
     {
-        $desk = $this->desk($user);
-        $review = [PermitStatus::Submitted, PermitStatus::UnderReview];
-
-        if ($user->can(Permission::ApprovePermits->value) || ! $user->can(Permission::ReviewPermits->value)) {
-            $query->whereIn('status', $desk);
-
-            return;
-        }
-
-        $others = array_values(array_filter($desk, fn (PermitStatus $status): bool => ! in_array($status, $review, true)));
-
-        $query->where(fn (Builder $query) => $query
-            ->where(fn (Builder $query) => $query->whereIn('status', $review)
-                ->where(fn (Builder $query) => $query->whereNull('request_letter_id')->orWhere(fn (Builder $query) => $query->sentForReviewTo($user))))
-            ->when($others !== [], fn (Builder $query) => $query->orWhereIn('status', $others)));
+        $query->whereIn('status', $this->desk($user));
     }
 
     /**
@@ -335,21 +320,6 @@ class PermitReviewController extends Controller
     }
 
     /**
-     * The stages whose letter vehicles are one row for this person. A Reviewer
-     * who does not decide sees each vehicle sent to them for an opinion.
-     *
-     * @return list<string>
-     */
-    private function collapsed(User $user): array
-    {
-        $reviewerOnly = $user->can(Permission::ReviewPermits->value) && ! $user->can(Permission::ApprovePermits->value);
-
-        return $reviewerOnly
-            ? array_values(array_diff(self::LETTER_STAGES, self::REVIEW_STAGES))
-            : self::LETTER_STAGES;
-    }
-
-    /**
      * The stage a status is at for a letter: both review statuses are one.
      */
     private static function stageOf(string $status): string
@@ -363,12 +333,11 @@ class PermitReviewController extends Controller
      * while waiting for a decision) and the letter's page where it is done.
      *
      * @param  Collection<int, Permit>  $permits
-     * @param  list<string>  $stages  the stages shown as one row for this person
      * @return array<string, array{letter: string|null, vehicles: int, total: string|null, url: string, stage: string}>
      */
-    private function letterPayments(Collection $permits, array $stages): array
+    private function letterPayments(Collection $permits): array
     {
-        $rows = $permits->filter(fn (Permit $permit): bool => $permit->request_letter_id !== null && in_array($permit->status->value, $stages, true));
+        $rows = $permits->filter(fn (Permit $permit): bool => $permit->request_letter_id !== null && in_array($permit->status->value, self::LETTER_STAGES, true));
 
         if ($rows->isEmpty()) {
             return [];
@@ -378,7 +347,7 @@ class PermitReviewController extends Controller
 
         foreach (Permit::query()
             ->whereIn('request_letter_id', $rows->pluck('request_letter_id')->unique()->all())
-            ->whereIn('status', $stages)
+            ->whereIn('status', self::LETTER_STAGES)
             ->groupBy('request_letter_id', 'status')
             ->selectRaw('request_letter_id, status, count(*) as vehicles, sum(fee_cents) as total')
             ->get() as $row) {

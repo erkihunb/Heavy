@@ -18,7 +18,7 @@ use Illuminate\Support\Facades\Gate;
  */
 
 const REVIEWER_ABILITIES = ['startReview', 'recommend', 'requestChanges'];
-const APPROVER_ABILITIES = ['approve', 'reject', 'sendForReview', 'revoke'];
+const APPROVER_ABILITIES = ['approve', 'reject', 'revoke'];
 const DESK_ABILITIES = ['recordPayment', 'issue', 'comment'];
 
 /** Staff who open submitted applications. */
@@ -112,8 +112,8 @@ describe('the decisions of staff', function () {
         $user = memberWithRole($role, $permit);
 
         $expected = match ($role) {
-            // The Reviewer decides too, and so may ask other Reviewers for an opinion.
-            Role::Reviewer => [...REVIEWER_ABILITIES, 'approve', 'reject', 'sendForReview'],
+            // The Reviewer decides too.
+            Role::Reviewer => [...REVIEWER_ABILITIES, 'approve', 'reject'],
             // The person who decides may also return a request for changes.
             Role::Approver => ['requestChanges', ...APPROVER_ABILITIES],
             Role::Admin => [...REVIEWER_ABILITIES, ...APPROVER_ABILITIES],

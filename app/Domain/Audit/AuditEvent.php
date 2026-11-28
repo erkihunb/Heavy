@@ -24,7 +24,8 @@ enum AuditEvent: string
     case PermitCorrected = 'permit.corrected';
     // A Reviewer's assessment and recommendation to the Approver.
     case PermitReviewed = 'permit.reviewed';
-    // An Approver asking chosen Reviewers for an opinion.
+    // An Approver asking chosen Reviewers for an opinion. No longer recorded (every request
+    // now goes to every Reviewer); kept so audit-log rows written before keep their label.
     case PermitSentForReview = 'permit.sent_for_review';
     case PaymentRejected = 'payment.rejected';
     case FeeScheduleSaved = 'fee_schedule.saved';
