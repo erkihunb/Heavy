@@ -75,18 +75,14 @@ class ApprovePermit
 
                 $now = CarbonImmutable::now();
 
-                if ($permit->is_institutional) {
-                    $permit->fee_cents = 0;
-                    $permit->permit_number = $this->numbers->nextInstitutional($now);
-                } else {
-                    $permit->fee_cents = $this->fees->requireAmountForPermit(
-                        $permit,
-                        $now->setTimezone(config('localization.display_timezone')),
-                    );
+                // The Authority does not pay itself; everything else is as for any permit.
+                $permit->fee_cents = $permit->is_institutional ? 0 : $this->fees->requireAmountForPermit(
+                    $permit,
+                    $now->setTimezone(config('localization.display_timezone')),
+                );
 
-                    // The number carries the branch the application was made at.
-                    $permit->permit_number = $this->numbers->next($now, $permit->branch_id === null ? null : Branch::query()->find($permit->branch_id), $permit->permit_type);
-                }
+                // The number carries the branch the application was made at.
+                $permit->permit_number = $this->numbers->next($now, $permit->branch_id === null ? null : Branch::query()->find($permit->branch_id), $permit->permit_type);
 
                 $permit->approved_by = $approver->id;
                 $permit->approved_at = $now;

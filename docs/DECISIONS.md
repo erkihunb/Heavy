@@ -1496,3 +1496,6 @@ whether or not the Reviewers' review has been recorded.
 - Nothing on record changes: the Authority's organization, its vehicles and the permits already
   requested or issued stay, and are found in the permit register and the queue. A request that
   was sent from the removed page still cannot be returned for changes.
+- **No number series of its own** (owner's decision, 2026-12-03): an Authority permit approved
+  from now on takes the next number of the ordinary series, with the branch and type as every
+  permit has. Permits already numbered `INS-…` keep their number, paper and QR code.

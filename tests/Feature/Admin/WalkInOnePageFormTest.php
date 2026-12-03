@@ -172,7 +172,9 @@ describe('the Authority\'s own vehicles', function () {
         // Approved, it waits for the issuer, not for payment.
         expect($permit->refresh()->status)->toBe(PermitStatus::PaymentConfirmed)
             ->and($permit->fee_cents)->toBe(0)
-            ->and($permit->permit_number)->toStartWith('INS-');
+            // Numbered in the same series as every permit.
+            ->and($permit->permit_number)->not->toBeNull()
+            ->and($permit->permit_number)->not->toStartWith('INS-');
 
         $this->actingAs($this->admin)->post(route('staff.permits.issue', $permit))->assertSessionHasNoErrors();
 
