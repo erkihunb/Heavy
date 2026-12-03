@@ -9,7 +9,9 @@ use Stringable;
 
 /**
  * A validated, normalized vehicle plate number: <region>-<code>-<number>,
- * e.g. "አአ-03-A45301" or "ኢት-03-40134".
+ * e.g. "አአ-03-A45301" or "ኢት-03-40134". A vehicle identified any other way
+ * is entered as "ሌላ-<identifier>" and kept as the identifier alone, e.g.
+ * "መከ5678": "ሌላ" says how to read the input and is no part of the plate.
  *
  * `normalized` is the identity of a plate (unique in `vehicles.plate_normalized`);
  * `raw` keeps exactly what was typed for audit purposes.
@@ -27,6 +29,11 @@ final readonly class PlateNumber implements Stringable
      * unambiguous); the one between code and number is required.
      */
     private const string FORMAT = '/^(?<region>\p{L}{2,4})-?(?<code>\d{1,2})-(?<number>[A-Z]?\d{4,6})$/u';
+
+    /** Letters and digits in an identifier that is not a regional plate. */
+    private const int OTHER_MIN = 3;
+
+    private const int OTHER_MAX = 20;
 
     private function __construct(
         public string $raw,
@@ -48,6 +55,12 @@ final readonly class PlateNumber implements Stringable
         $value = (string) preg_replace(self::SEPARATORS, '-', $value);
         $value = mb_strtoupper(trim($value, '-'));
 
+        $other = PlateRegion::Other;
+
+        if (preg_match("/^(?:{$other->value}|{$other->latinCode()})-(?<rest>.+)$/u", $value, $parts) === 1) {
+            return self::other($raw, $parts['rest']);
+        }
+
         if (preg_match(self::FORMAT, $value, $parts) !== 1) {
             throw InvalidPlateNumber::malformed($raw);
         }
@@ -66,6 +79,36 @@ final readonly class PlateNumber implements Stringable
             region: $region,
             code: $code,
             number: $parts['number'],
+        );
+    }
+
+    /**
+     * A vehicle whose identifier is not a region-code-number plate — special
+     * equipment, defence, police, diplomatic, temporary or foreign plates, or
+     * a chassis number where there is no plate. Only its letters and digits
+     * are its identity, so "መከ 5678" and "መከ-5678" are one vehicle, kept as
+     * "መከ5678" with `region` Other. It has no dash, so it can never be taken
+     * for a regional plate.
+     *
+     * @throws InvalidPlateNumber
+     */
+    private static function other(string $raw, string $identifier): self
+    {
+        $identifier = (string) preg_replace('/[^\p{L}\p{N}]+/u', '', $identifier);
+        $length = mb_strlen($identifier);
+
+        if ($length < self::OTHER_MIN || $length > self::OTHER_MAX) {
+            throw InvalidPlateNumber::malformed($raw);
+        }
+
+        $region = PlateRegion::Other;
+
+        return new self(
+            raw: $raw,
+            normalized: $identifier,
+            region: $region,
+            code: '',
+            number: $identifier,
         );
     }
 

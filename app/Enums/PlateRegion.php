@@ -26,6 +26,14 @@ enum PlateRegion: string
     case Tigray = 'ትግ';
 
     /**
+     * Not a region: a vehicle whose identifier is not a region-code-number
+     * plate (special equipment, defence, police, diplomatic, temporary or
+     * foreign plates, a chassis number). It is stored in `region_code` only:
+     * the plate is kept as the identifier alone. See PlateNumber::other().
+     */
+    case Other = 'ሌላ';
+
+    /**
      * Latin spelling of the prefix, accepted on input and mapped to the canonical code.
      */
     public function latinCode(): string
@@ -44,6 +52,7 @@ enum PlateRegion: string
             self::Somali => 'SM',
             self::SouthernNations => 'SP',
             self::Tigray => 'TG',
+            self::Other => 'OTHER',
         };
     }
 

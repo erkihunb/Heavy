@@ -16,8 +16,10 @@ vi.mock('@inertiajs/react', () => ({
                         region: 'Region',
                         code: 'Code',
                         number: 'Number',
+                        identifier: 'Identifier',
                     },
                     plate_hint: 'Choose the region, then enter the code.',
+                    other_region: 'Other identifier',
                     plate_preview: 'Plate as it will be saved',
                 },
             },
@@ -28,6 +30,7 @@ vi.mock('@inertiajs/react', () => ({
 const regions = [
     { value: 'ኢት', latin: 'ET' },
     { value: 'አአ', latin: 'AA' },
+    { value: 'ሌላ', latin: 'OTHER' },
 ];
 
 function Harness({
@@ -79,6 +82,7 @@ describe('PlateInput', () => {
             '—',
             'ኢት · ET',
             'አአ · AA',
+            'Other identifier',
         ]);
     });
 
@@ -205,5 +209,33 @@ describe('PlateInput', () => {
         await userEvent.keyboard('a45301');
 
         expect(onValue).toHaveBeenLastCalledWith('አአ-03-A45301');
+    });
+
+    it('takes any other identifier in one free field', async () => {
+        const onValue = vi.fn();
+        render(<Harness initial="አአ-03-A45301" onValue={onValue} />);
+
+        await userEvent.selectOptions(
+            screen.getByLabelText('Region'),
+            'Other identifier',
+        );
+        expect(onValue).toHaveBeenLastCalledWith('ሌላ-');
+
+        await userEvent.type(screen.getByLabelText('Identifier'), 'cd 0045');
+        expect(onValue).toHaveBeenLastCalledWith('ሌላ-CD 0045');
+        expect(screen.getByText('CD0045')).toBeTruthy();
+    });
+
+    it('opens a saved other identifier in the free field and returns to the three parts', async () => {
+        const onValue = vi.fn();
+        render(<Harness initial="ሌላ-መከ5678" onValue={onValue} />);
+
+        expect(
+            (screen.getByLabelText('Identifier') as HTMLInputElement).value,
+        ).toBe('መከ5678');
+
+        await userEvent.selectOptions(screen.getByLabelText('Region'), 'አአ');
+        expect(onValue).toHaveBeenLastCalledWith('አአ--');
+        expect(screen.queryByLabelText('Identifier')).toBeNull();
     });
 });

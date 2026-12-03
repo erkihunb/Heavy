@@ -223,6 +223,20 @@ describe('by number and plate', function () {
         'wrong number' => ['AACRA-2019-000124', 'ኢት-03-40134', 'not_found'],
     ]);
 
+    it('finds a vehicle with another identifier as it is written on the vehicle', function (string $plate, string $result) {
+        $vehicle = Vehicle::factory()->for($this->organization)->withPlate('ሌላ-መከ 5678')->create();
+        Permit::factory()->forVehicles($vehicle)->active()->create(['permit_number' => 'AACRA-2019-000200']);
+
+        $this->post(route('verification.lookup'), ['permit_number' => 'AACRA-2019-000200', 'plate' => $plate])
+            ->assertOk()
+            ->assertSee("data-result=\"{$result}\"", false);
+    })->with([
+        'as on the vehicle' => ['መከ 5678', 'valid'],
+        'as on the permit' => ['መከ5678', 'valid'],
+        'as typed in the form' => ['ሌላ-መከ 5678', 'valid'],
+        'another vehicle' => ['መከ 5679', 'not_found'],
+    ]);
+
     it('requires both fields', function (array $data, string $field) {
         $this->from(route('verification.form'))
             ->post(route('verification.lookup'), $data)

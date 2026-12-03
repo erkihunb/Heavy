@@ -43,6 +43,32 @@ it('normalizes messy input to the canonical form', function (string $raw, string
     'full-width digits' => ['ኢት-０３-４０１３４', 'ኢት-03-40134'],
 ]);
 
+it('accepts an identifier that is not a regional plate, keeping its letters and digits', function (string $raw, string $normalized) {
+    $parsed = PlateNumber::parse($raw);
+
+    expect($parsed->normalized)->toBe($normalized)
+        ->and($parsed->region)->toBe(PlateRegion::Other)
+        ->and($parsed->raw)->toBe($raw);
+})->with([
+    'defence plate' => ['ሌላ-መከ 5678', 'መከ5678'],
+    'typed with a dash' => ['ሌላ-መከ-5678', 'መከ5678'],
+    'abbreviation with dots' => ['ሌላ-ተ.መ.ድ 0123', 'ተመድ0123'],
+    'foreign plate' => ['ሌላ-123 d 45', '123D45'],
+    'chassis number' => ['ሌላ-LZZ5ELND8JA123456', 'LZZ5ELND8JA123456'],
+    'latin prefix' => ['other-cd 0045', 'CD0045'],
+    'shaped like a regional plate' => ['ሌላ-03-40134', '0340134'],
+]);
+
+it('rejects another identifier that is too short or too long', function (string $raw) {
+    expect(fn () => PlateNumber::parse($raw))->toThrow(InvalidPlateNumber::class);
+})->with([
+    'nothing after the prefix' => ['ሌላ-'],
+    'prefix alone' => ['ሌላ'],
+    'two characters' => ['ሌላ-A1'],
+    'punctuation only' => ['ሌላ-. . .'],
+    'twenty-one characters' => ['ሌላ-123456789012345678901'],
+]);
+
 it('rejects malformed plate numbers', function (string $raw) {
     expect(fn () => PlateNumber::parse($raw))->toThrow(InvalidPlateNumber::class);
 })->with([

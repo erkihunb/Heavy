@@ -92,6 +92,26 @@ it('registers the person, the organization, the vehicles and submits the permit 
     Notification::assertNothingSentTo($user);
 });
 
+it('registers a vehicle whose identifier is not a regional plate', function () {
+    $form = onePageForm();
+    $form['vehicles'][0]['plate'] = 'ሌላ-መከ 5678';
+    $form['vehicles'][1]['plate'] = 'ሌላ-መከ-5678';
+
+    // One vehicle however it is typed: the second row is the same vehicle.
+    $this->actingAs($this->registrar)
+        ->post(route('admin.permits.store'), $form)
+        ->assertSessionHasErrors('vehicles.1.plate');
+
+    $form['vehicles'][1]['plate'] = 'ሌላ-LZZ5ELND8JA123456';
+
+    $this->actingAs($this->registrar)
+        ->post(route('admin.permits.store'), $form)
+        ->assertSessionHasNoErrors();
+
+    expect(Vehicle::query()->orderBy('plate_normalized')->pluck('region_code', 'plate_normalized')->all())
+        ->toBe(['LZZ5ELND8JA123456' => 'ሌላ', 'መከ5678' => 'ሌላ']);
+});
+
 it('records the organization asking as the owner of its vehicles', function () {
     $form = onePageForm();
     unset($form['vehicles'][0]['owner_name'], $form['vehicles'][1]['owner_name']);

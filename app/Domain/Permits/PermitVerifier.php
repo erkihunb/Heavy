@@ -4,8 +4,8 @@ namespace App\Domain\Permits;
 
 use App\Domain\Vehicles\PlateNumber;
 use App\Enums\PermitStatus;
+use App\Enums\PlateRegion;
 use App\Enums\ScanResult;
-use App\Exceptions\InvalidPlateNumber;
 use App\Models\Permit;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
@@ -35,9 +35,12 @@ final class PermitVerifier
      */
     public function byNumberAndPlate(string $permitNumber, string $plate): ?Permit
     {
-        try {
-            $normalizedPlate = PlateNumber::parse($plate)->normalized;
-        } catch (InvalidPlateNumber) {
+        // An identifier that is not a regional plate is typed as it is on the
+        // vehicle, without the "ሌላ" it is stored under.
+        $normalizedPlate = (PlateNumber::tryParse($plate)
+            ?? PlateNumber::tryParse(PlateRegion::Other->value.'-'.$plate))?->normalized;
+
+        if ($normalizedPlate === null) {
             return null;
         }
 

@@ -15,8 +15,23 @@ import {
  * filled in from its plate, and the letter's fee added up.
  */
 
+const OTHER_REGION = 'ሌላ';
+
 /** A plate as one comparable text: "region-code-number", code without leading zeros. */
 export function plateKey(plate: string): string | null {
+    // Another identifier: "ሌላ-<identifier>" in the form, the identifier alone
+    // (never with a dash) once saved. Only its letters and digits count.
+    const typed = plate.startsWith(`${OTHER_REGION}-`);
+
+    if (typed || !plate.includes('-')) {
+        const identifier = plate
+            .slice(typed ? OTHER_REGION.length + 1 : 0)
+            .toUpperCase()
+            .replace(/[^\p{L}\p{N}]/gu, '');
+
+        return identifier.length < 3 ? null : `${OTHER_REGION}:${identifier}`;
+    }
+
     const [region = '', code = '', ...rest] = plate.split('-');
     const number = rest
         .join('')
