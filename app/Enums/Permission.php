@@ -38,17 +38,6 @@ enum Permission: string
     // Traffic Officer
     case ScanPermits = 'verification.scan';
 
-    // Give the Authority's own vehicles their permits directly: no review, approval or payment
-    case IssueInstitutionPermits = 'institution-permits.issue';
-    // See the permits given to the Authority's own vehicles; revoke one
-    case ViewInstitutionPermits = 'institution-permits.view';
-    case RevokeInstitutionPermits = 'institution-permits.revoke';
-    // The register of the Authority's own vehicles: see, add, change, remove
-    case ViewInstitutionVehicles = 'institution-vehicles.view';
-    case CreateInstitutionVehicles = 'institution-vehicles.create';
-    case UpdateInstitutionVehicles = 'institution-vehicles.update';
-    case DeleteInstitutionVehicles = 'institution-vehicles.delete';
-
     // Registrar: register applicants who come to the office in person
     case RegisterApplicants = 'applicants.register';
 

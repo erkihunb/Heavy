@@ -52,7 +52,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property CarbonImmutable|null $letter_date
  * @property string|null $letter_file_path scanned letter, on the private disk
  * @property int|null $issued_by the Issuer who issued and printed the permit
- * @property bool $is_institutional given directly to one of the Authority's own vehicles: free, with a paper of its own
+ * @property bool $is_institutional for one of the Authority's own vehicles: every step as any permit, but free, with a paper of its own
  * @property string|null $route where the vehicles may travel, when the office or issuer said
  * @property string|null $request_letter_id the letter it was asked for in, with other vehicles' permits
  * @property CarbonImmutable|null $created_at

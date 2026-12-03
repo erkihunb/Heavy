@@ -61,7 +61,7 @@ class ApplicantController extends Controller
         $applicants = User::query()
             ->permission(Permission::ApplyForPermits->value)
             ->whereNotNull('organization_id')
-            // The Authority itself is chosen with its own option on the form, by who may ask for its vehicles.
+            // The Authority itself is chosen with its own option on the form.
             ->whereRelation('organization', 'is_institution', false)
             ->with('organization:id,name_am,name_en,tin,phone')
             ->where(fn (Builder $query) => $query
@@ -94,10 +94,8 @@ class ApplicantController extends Controller
         Gate::authorize('registerApplicant', User::class);
 
         $user = request()->user();
-        // The Authority's own vehicles follow every step and pay no fee: offered to who may ask for them.
-        $institution = $user !== null && $user->can(Permission::IssueInstitutionPermits->value)
-            ? InstitutionFleet::applicantFor($user)
-            : null;
+        // The Authority's own vehicles follow every step as any request; only the fee is not charged.
+        $institution = $user === null ? null : InstitutionFleet::applicantFor($user);
 
         return Inertia::render('admin/permits/create', [
             'institution' => $institution === null ? null : [

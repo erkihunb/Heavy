@@ -124,27 +124,27 @@ describe('the Authority\'s own vehicles', function () {
         return onePageForm(['applicant_id' => InstitutionFleet::applicantFor($by)->id, ...$overrides]);
     }
 
-    it('offers the Authority itself only to who may ask for its vehicles', function () {
+    it('offers the Authority itself to whoever registers requests, as an option of its own', function () {
         $this->actingAs($this->registrar)
             ->get(route('admin.permits.create'))
-            ->assertInertia(fn (Assert $page) => $page->where('institution', null));
-
-        $this->actingAs($this->admin)
-            ->get(route('admin.permits.create'))
             ->assertInertia(fn (Assert $page) => $page
-                ->where('institution.id', InstitutionFleet::applicantFor($this->admin)->id)
+                ->where('institution.id', InstitutionFleet::applicantFor($this->registrar)->id)
                 ->where('institution.organization', InstitutionFleet::organization()->localizedName(app()->getLocale())));
 
         // One record, however often the form is opened.
+        $this->actingAs($this->admin)->get(route('admin.permits.create'))->assertOk();
         expect(User::query()->where('organization_id', InstitutionFleet::organization()->id)->count())->toBe(1);
 
-        $this->actingAs($this->registrar)
-            ->post(route('admin.permits.store'), ownVehiclesForm($this->admin))
-            ->assertSessionHasErrors('applicant_id');
-
+        // It is not among the organizations found with the lookup.
         $this->actingAs($this->registrar)
             ->getJson(route('admin.permits.organizations', ['search' => InstitutionFleet::organization()->name_am]))
             ->assertJsonCount(0, 'data');
+
+        $this->actingAs($this->registrar)
+            ->post(route('admin.permits.store'), ownVehiclesForm($this->registrar))
+            ->assertSessionHasNoErrors();
+
+        expect(Permit::query()->sole()->is_institutional)->toBeTrue();
     });
 
     it('takes them through every step of the form and the queue, without the fee', function () {

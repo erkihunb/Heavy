@@ -1480,3 +1480,19 @@ whether or not the Reviewers' review has been recorded.
   numbers). The form sends `ሌላ-<identifier>`; the vehicle is kept as the identifier's letters
   and digits alone (`መከ 5678` is `መከ5678`), with `region_code` `ሌላ`. "ሌላ" is never part of the
   plate shown or printed.
+
+## The institution pages are removed (owner's decision, 2026-12-03)
+
+- A permit for the Authority's own vehicle differs from any other only in being free, so the
+  pages of their own — **Institution vehicles** and **Institution permits** — are gone, with
+  their routes, controllers, actions (`RequestInstitutionPermit`, `RevokeInstitutionPermit`),
+  translations and menu entries.
+- The seven permissions those pages used (`institution-permits.*`, `institution-vehicles.*`)
+  are removed, from the roles too (migration `2026_12_10_000001`). **"The Authority's own
+  vehicle" on the one-page form is offered to whoever registers requests** (`applicants.register`).
+- Such a permit is revoked, reissued, printed and seen with the ordinary permissions
+  (`permits.revoke`, `permits.view-issued`, …). Its vehicles are corrected from the request,
+  as any request's vehicles are.
+- Nothing on record changes: the Authority's organization, its vehicles and the permits already
+  requested or issued stay, and are found in the permit register and the queue. A request that
+  was sent from the removed page still cannot be returned for changes.

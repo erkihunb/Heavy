@@ -215,6 +215,7 @@ return [
         'commented' => 'Comment added.',
     ],
     'errors' => [
+        'institution_no_changes' => 'This request for the Authority’s own vehicle cannot be returned for changes. Refuse it and register it again.',
         'vehicle_on_other_permit' => 'This vehicle is also on a request that has gone further, so its details can no longer be changed here. Register the correct vehicle and choose it instead.',
         'issue_with_letter' => 'This vehicle is issued with the other vehicles of its letter, together on the letter\'s page.',
         'pay_with_letter' => 'This vehicle is paid for with the other vehicles of its letter, as one payment on the letter\'s page.',

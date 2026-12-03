@@ -49,7 +49,7 @@ export function ApplicantStep({
     locked?: LockedApplicant;
     /** The request is for the Authority's own vehicles. */
     own?: boolean;
-    /** Chooses the Authority itself; offered to who may ask for its vehicles. */
+    /** Chooses the Authority itself. */
     chooseInstitution?: () => void;
 }) {
     const { t } = useTranslation();

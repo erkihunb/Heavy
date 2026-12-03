@@ -37,12 +37,11 @@ class PermitPolicy
 
     /**
      * An issued permit (in force, expired or revoked) is seen only with
-     * `permits.view-issued`. Institution permits have their own page.
+     * `permits.view-issued`, the Authority's own included.
      */
     private function hidesIssued(User $user, Permit $permit): bool
     {
-        return ! $permit->is_institutional
-            && in_array($permit->status, Permit::ISSUED_STATUSES, true)
+        return in_array($permit->status, Permit::ISSUED_STATUSES, true)
             && ! $user->can(Permission::ViewIssuedPermits->value);
     }
 
@@ -74,11 +73,11 @@ class PermitPolicy
      */
     public function requestChanges(User $user, Permit $permit): Response
     {
-        // A request for the Authority's own vehicle sent from the institution permits page has no
-        // form to correct: it is refused and asked for again. One registered on the office's form
-        // is corrected there, as any request.
+        // A request for the Authority's own vehicle sent from the institution permits page (removed
+        // 2026-12-03; such requests may still be on record) has no form to correct: it is refused
+        // and asked for again. One registered on the office's form is corrected there, as any request.
         if ($permit->is_institutional && $permit->applicant?->organization_id !== $permit->organization_id) {
-            return Response::deny(__('institution.errors.no_changes'));
+            return Response::deny(__('permits.errors.institution_no_changes'));
         }
 
         $review = $this->staffWith($user, $permit, Permission::ReviewPermits);
@@ -161,15 +160,6 @@ class PermitPolicy
         return $this->staffAt($user, $permit, Permission::CommentOnPermits);
     }
 
-    /**
-     * The Authority's own vehicles: registering them, giving each its permit
-     * directly, printing the paper and withdrawing it.
-     */
-    public function issueInstitutional(User $user): bool
-    {
-        return $user->can(Permission::IssueInstitutionPermits->value);
-    }
-
     public function revoke(User $user, Permit $permit): Response
     {
         return $this->staffWith($user, $permit, Permission::RevokePermits);
@@ -192,11 +182,6 @@ class PermitPolicy
     {
         if ($this->hidesIssued($user, $permit)) {
             return Response::denyAsNotFound();
-        }
-
-        // An institution permit's paper is opened by whoever may give such permits.
-        if ($permit->is_institutional && $user->can(Permission::IssueInstitutionPermits->value)) {
-            return Response::allow();
         }
 
         // A Registrar prints the issued permit for an applicant who came to the office.

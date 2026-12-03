@@ -42,7 +42,7 @@ type Props = {
         max_duration_days: number;
         max_letter_vehicles: number;
     };
-    /** The Authority's own record, for who may ask for its vehicles: every step, no fee. */
+    /** The Authority's own record: its vehicles follow every step, without the fee. */
     institution: OrganizationMatch | null;
 };
 
