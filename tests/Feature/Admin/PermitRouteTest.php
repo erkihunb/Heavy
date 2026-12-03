@@ -125,7 +125,18 @@ it('prints the route on an office permit, and no route line without one', functi
 
     $permit->forceFill(['route' => null])->save();
 
-    expect(PermitDocument::html($permit->refresh(), 'token', 'en'))->not->toContain('Any route in the city');
+    expect(PermitDocument::html($permit->refresh(), 'token', 'en'))->not->toContain('Permitted route or area');
+});
+
+it('prints no route on the Authority\'s own permit when none was registered', function () {
+    $permit = Permit::factory()->active()->create(['is_institutional' => true, 'route' => null]);
+
+    expect(PermitDocument::html($permit, 'token', 'en'))->not->toContain('Route:')
+        ->and(PermitDocument::html($permit, 'token', 'am'))->not->toContain('የሚንቀሳቀስበት መስመር');
+
+    $permit->forceFill(['route' => 'Megenagna to Kality'])->save();
+
+    expect(PermitDocument::html($permit->refresh(), 'token', 'en'))->toContain('Megenagna to Kality');
 });
 
 it('shows the route to anyone who checks the permit', function () {

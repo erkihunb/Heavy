@@ -253,14 +253,12 @@
                 'ribbon' => 'የባለሥልጣኑ ተሽከርካሪ',
                 'entries' => ['organisation' => 'የተሽከርካሪው ባለቤት ተቋም', 'receipt' => 'ክፍያ', 'route' => 'የሚንቀሳቀስበት መስመር'],
                 'exempt' => 'ከክፍያ ነፃ (የተቋሙ የራሱ ተሽከርካሪ)',
-                'anywhere' => 'በከተማው ውስጥ በማንኛውም መስመር',
             ],
             'en' => [
                 'title' => 'Movement permit for an institution vehicle',
                 'ribbon' => "THE AUTHORITY'S VEHICLE",
                 'entries' => ['organisation' => 'Institution owning the vehicle', 'receipt' => 'Fee', 'route' => 'Route'],
                 'exempt' => "Exempt (the institution's own vehicle)",
-                'anywhere' => 'Any route in the city',
             ],
         ][$language]);
     }
@@ -377,8 +375,8 @@
                     <span class="what">{{ $text['entries']['reason'] }}{{ $text['colon'] }}</span>
                     <span class="value">
                         {{ $reason }}
-                        @if ($institution || filled($route))
-                            <span class="hours"><strong>{{ $text['entries']['route'] }}{{ $text['colon'] }}</strong> {{ $route ?: $text['anywhere'] }}</span>
+                        @if (filled($route))
+                            <span class="hours"><strong>{{ $text['entries']['route'] }}{{ $text['colon'] }}</strong> {{ $route }}</span>
                         @endif
                     </span>
                 </li>
