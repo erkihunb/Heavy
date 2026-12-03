@@ -1454,3 +1454,29 @@ whether or not the Reviewers' review has been recorded.
   left untouched (nothing reads them now), and the audit event `permit.sent_for_review` keeps
   its label so earlier audit-log rows still read correctly. No migration is needed.
 - Reviewers are still not sent a notice for each new request: the queue is the signal.
+
+## The Authority's own vehicles are registered on the office's form too (owner's decision, 2026-12-03)
+
+- **"The Authority's own vehicle" is a third choice on the one-page form** (Permits › Add new),
+  beside a new organization and one on record, offered to whoever holds
+  `institution-permits.issue`. The request is then filled in as any other: the letter and its
+  scan, the vehicles and trailers, the permit type, the days, the hours and the route.
+- **It follows every step; only payment is skipped.** It is listed in the permit register and
+  the review queue, before and after it is issued (this replaces "once issued, a permit leaves
+  the review queue" of 2026-11-27, for every institution permit), reviewed, approved or refused, may be returned for changes and corrected on
+  the same form, and is issued and printed. Approval takes it straight to the issuer with a fee
+  of 0 and a number in the institution series, as before. The fee rate chosen on the form only
+  sets how many days the permit runs.
+- The Authority has an applicant's record of its own for this (`InstitutionFleet::applicantFor`),
+  as every organization on record has: nobody signs in with it and nothing is sent to it. A
+  permit is institutional when its organization is the Authority's (`CreateDraftPermit`).
+- Vehicles typed on the form that the fleet does not have yet are added to it. Requests sent
+  from the institution permits page work as before, and still cannot be returned for changes.
+
+## Vehicles with another identifier than a regional plate (owner's decision, 2026-12-03)
+
+- Choosing **"Other identifier"** as the plate's region replaces code and number with one free
+  field (special equipment, defence, police, diplomatic, temporary and foreign plates, chassis
+  numbers). The form sends `ሌላ-<identifier>`; the vehicle is kept as the identifier's letters
+  and digits alone (`መከ 5678` is `መከ5678`), with `region_code` `ሌላ`. "ሌላ" is never part of the
+  plate shown or printed.

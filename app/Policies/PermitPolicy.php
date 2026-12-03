@@ -74,8 +74,10 @@ class PermitPolicy
      */
     public function requestChanges(User $user, Permit $permit): Response
     {
-        // A request for the Authority's own vehicle has no applicant's form to correct: it is refused and asked for again.
-        if ($permit->is_institutional) {
+        // A request for the Authority's own vehicle sent from the institution permits page has no
+        // form to correct: it is refused and asked for again. One registered on the office's form
+        // is corrected there, as any request.
+        if ($permit->is_institutional && $permit->applicant?->organization_id !== $permit->organization_id) {
             return Response::deny(__('institution.errors.no_changes'));
         }
 

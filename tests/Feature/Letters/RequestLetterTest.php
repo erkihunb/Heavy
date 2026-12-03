@@ -354,3 +354,25 @@ describe('paying and issuing', function () {
         expect($names)->toBe($issued->map(fn (Permit $permit): string => "{$permit->permit_number}-am.pdf")->sort()->values()->all());
     });
 });
+
+it('counts a letter on the dashboard as the one row it is in the queue', function (PermitStatus $status, string $count) {
+    $letter = registeredLetter();
+    // A request of one vehicle, on no letter, at the same stage.
+    $single = Permit::factory()->create();
+    Permit::query()->whereKey([...$letter->permits()->pluck('id'), $single->id])->update(['status' => $status->value]);
+
+    $admin = staffUser(Role::Admin);
+
+    $this->actingAs($admin)
+        ->get(route('staff.permits.index', ['status' => $status->value]))
+        ->assertInertia(fn (Assert $page) => $page->has('permits.data', 2));
+
+    // The card's number is the number of rows its link opens.
+    $this->actingAs($admin)
+        ->get(route('dashboard'))
+        ->assertInertia(fn (Assert $page) => $page->where("counts.{$count}", 2));
+})->with([
+    'waiting for a decision' => [PermitStatus::Submitted, 'waiting_review'],
+    'waiting for payment' => [PermitStatus::AwaitingPayment, 'to_collect'],
+    'waiting to be issued' => [PermitStatus::PaymentConfirmed, 'to_issue'],
+]);

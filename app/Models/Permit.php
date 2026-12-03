@@ -156,6 +156,34 @@ class Permit extends Model
     }
 
     /**
+     * The rows of the review queue: a letter's vehicles are decided, paid for
+     * and issued together, so while they wait for one of those they are one
+     * row — the first vehicle at that stage. The dashboard counts the same
+     * rows, so its numbers are those of the list they open.
+     *
+     * @param  Builder<Permit>  $query
+     */
+    public function scopeOneRowPerLetter(Builder $query): void
+    {
+        $review = [PermitStatus::Submitted->value, PermitStatus::UnderReview->value];
+        $together = [...$review, PermitStatus::AwaitingPayment->value, PermitStatus::PaymentConfirmed->value];
+
+        $query->where(fn (Builder $query) => $query
+            ->whereNull('permits.request_letter_id')
+            ->orWhereNotIn('permits.status', $together)
+            ->orWhereNotExists(fn ($sibling) => $sibling
+                ->selectRaw('1')
+                ->from('permits as sibling')
+                ->whereColumn('sibling.request_letter_id', 'permits.request_letter_id')
+                ->whereColumn('sibling.id', '<', 'permits.id')
+                ->where(fn ($stage) => $stage
+                    ->whereColumn('sibling.status', 'permits.status')
+                    ->orWhere(fn ($both) => $both
+                        ->whereIn('permits.status', $review)
+                        ->whereIn('sibling.status', $review)))));
+    }
+
+    /**
      * @return BelongsTo<Organization, $this>
      */
     public function organization(): BelongsTo

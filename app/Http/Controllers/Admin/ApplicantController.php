@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Actions\Users\RegisterWalkInApplication;
+use App\Domain\Institution\InstitutionFleet;
 use App\Domain\Permits\FeeCalculator;
 use App\Domain\Permits\ValidityRules;
 use App\Enums\Permission;
@@ -60,6 +61,8 @@ class ApplicantController extends Controller
         $applicants = User::query()
             ->permission(Permission::ApplyForPermits->value)
             ->whereNotNull('organization_id')
+            // The Authority itself is chosen with its own option on the form, by who may ask for its vehicles.
+            ->whereRelation('organization', 'is_institution', false)
             ->with('organization:id,name_am,name_en,tin,phone')
             ->where(fn (Builder $query) => $query
                 ->whereLike('name', $like)
@@ -90,7 +93,21 @@ class ApplicantController extends Controller
     {
         Gate::authorize('registerApplicant', User::class);
 
+        $user = request()->user();
+        // The Authority's own vehicles follow every step and pay no fee: offered to who may ask for them.
+        $institution = $user !== null && $user->can(Permission::IssueInstitutionPermits->value)
+            ? InstitutionFleet::applicantFor($user)
+            : null;
+
         return Inertia::render('admin/permits/create', [
+            'institution' => $institution === null ? null : [
+                'id' => $institution->id,
+                'name' => $institution->name,
+                'email' => $institution->email,
+                'organization' => (string) $institution->organization?->localizedName(app()->getLocale()),
+                'tin' => $institution->organization?->tin,
+                'phone' => $institution->organization?->phone,
+            ],
             'locales' => config('localization.supported'),
             // The vehicle and permit parts of the one-page form.
             'vehicleTypes' => VehicleTypeResource::collection(VehicleType::cachedOrdered()->filter(fn (VehicleType $type): bool => $type->is_active)->values()),

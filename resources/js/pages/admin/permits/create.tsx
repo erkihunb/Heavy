@@ -42,6 +42,8 @@ type Props = {
         max_duration_days: number;
         max_letter_vehicles: number;
     };
+    /** The Authority's own record, for who may ask for its vehicles: every step, no fee. */
+    institution: OrganizationMatch | null;
 };
 
 /**
@@ -59,6 +61,7 @@ export default function ApplicantsCreate({
     vehicleTypes,
     plateRegions,
     limits,
+    institution,
 }: Props) {
     const { t, locale } = useTranslation();
     const form = useForm<IntakeFormData>({
@@ -92,6 +95,8 @@ export default function ApplicantsCreate({
     });
     const [existingMode, setExistingMode] = useState(false);
     const [existing, setExisting] = useState<OrganizationMatch | null>(null);
+    // The request is for the Authority's own vehicles: on record, and free of the fee.
+    const [own, setOwn] = useState(false);
     // Mistakes seen while typing, shown with the server's (which win).
     const live = useLiveChecks(form.data, existingMode);
     const smartForm = useMemo(
@@ -187,9 +192,26 @@ export default function ApplicantsCreate({
             block: 'start',
         });
 
+    const chooseInstitution = () => {
+        if (institution === null) {
+            return;
+        }
+
+        setExistingMode(true);
+        setExisting(institution);
+        setOwn(true);
+        form.clearErrors('applicant_id', 'apply');
+        form.setData((current) => ({
+            ...current,
+            applicant_id: String(institution.id),
+            apply: true,
+        }));
+    };
+
     const chooseMode = (useExisting: boolean) => {
         setExistingMode(useExisting);
         setExisting(null);
+        setOwn(false);
         form.clearErrors('applicant_id', 'apply');
         // A request for an organization on record always comes with the request.
         form.setData((current) => ({
@@ -396,6 +418,12 @@ export default function ApplicantsCreate({
                             chooseMode={chooseMode}
                             chooseExisting={chooseExisting}
                             known={known}
+                            own={own}
+                            chooseInstitution={
+                                institution === null
+                                    ? undefined
+                                    : chooseInstitution
+                            }
                         />
 
                         {data.apply && (
@@ -415,7 +443,9 @@ export default function ApplicantsCreate({
                                     form={smartForm}
                                     state={states.permit}
                                     rates={rates}
-                                    letter={{ ...fee, typeName }}
+                                    letter={
+                                        own ? undefined : { ...fee, typeName }
+                                    }
                                 />
                             </>
                         )}
@@ -430,7 +460,7 @@ export default function ApplicantsCreate({
                         steps={steps}
                         states={states}
                         existingMode={existingMode}
-                        fee={fee}
+                        fee={own ? undefined : fee}
                         typeName={typeName}
                     />
                 </form>

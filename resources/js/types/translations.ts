@@ -608,6 +608,8 @@ export type TranslationKey =
     | 'applicants.intake.mode'
     | 'applicants.intake.mode_existing'
     | 'applicants.intake.mode_existing_hint'
+    | 'applicants.intake.mode_institution'
+    | 'applicants.intake.mode_institution_hint'
     | 'applicants.intake.mode_new'
     | 'applicants.intake.mode_new_hint'
     | 'applicants.intake.more'

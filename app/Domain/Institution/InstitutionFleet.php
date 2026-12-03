@@ -2,10 +2,12 @@
 
 namespace App\Domain\Institution;
 
+use App\Enums\Role;
 use App\Models\Organization;
 use App\Models\User;
 use App\Models\Vehicle;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Str;
 
 /**
  * The Authority's own vehicles. They belong to one organization, the
@@ -46,6 +48,40 @@ final class InstitutionFleet
         $organization->save();
 
         return $organization;
+    }
+
+    /**
+     * The record the Authority's own requests are filed under on the office's
+     * one-page form, as any organization on record has one: an applicant's
+     * record nobody signs in with, made the first time it is needed.
+     */
+    public static function applicantFor(User $staff): User
+    {
+        $organization = self::organizationFor($staff);
+
+        $applicant = User::query()
+            ->where('organization_id', $organization->id)
+            ->role(Role::Applicant->value)
+            ->orderBy('id')
+            ->first();
+
+        if ($applicant !== null) {
+            return $applicant;
+        }
+
+        $applicant = new User([
+            'name' => $organization->name_am,
+            'email' => 'authority-vehicles@'.(parse_url((string) config('app.url'), PHP_URL_HOST) ?: 'localhost'),
+            'locale' => 'am',
+            'password' => Str::random(64),
+        ]);
+        $applicant->email_verified_at = now();
+        $applicant->registered_by = $staff->id;
+        $applicant->save();
+        $applicant->assignRole(Role::Applicant->value);
+        $applicant->forceFill(['organization_id' => $organization->id])->save();
+
+        return $applicant;
     }
 
     /**

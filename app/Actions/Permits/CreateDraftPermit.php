@@ -51,6 +51,8 @@ class CreateDraftPermit
         return DB::transaction(function () use ($organization, $applicant, $data, $actor, $letter): Permit {
             $permit = new Permit($data->toAttributes());
             $permit->organization_id = $organization->id;
+            // The Authority's own vehicle: every step as any request, but no fee (ApprovePermit).
+            $permit->is_institutional = (bool) $organization->is_institution;
             $permit->applicant_id = $applicant->id;
             // A walk-in application belongs to the branch of the Registrar who takes it;
             // online, the applicant says which branch they apply to.

@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Institution\InstitutionFleet;
 use App\Domain\Permits\FeeCalculator;
 use App\Domain\Permits\ValidityRules;
 use App\Enums\PermitStatus;
@@ -110,6 +111,95 @@ it('registers a vehicle whose identifier is not a regional plate', function () {
 
     expect(Vehicle::query()->orderBy('plate_normalized')->pluck('region_code', 'plate_normalized')->all())
         ->toBe(['LZZ5ELND8JA123456' => 'ሌላ', 'መከ5678' => 'ሌላ']);
+});
+
+describe('the Authority\'s own vehicles', function () {
+    beforeEach(function () {
+        $this->admin = staffUser(Role::Admin);
+    });
+
+    /** The form, filled in for the Authority itself. */
+    function ownVehiclesForm(User $by, array $overrides = []): array
+    {
+        return onePageForm(['applicant_id' => InstitutionFleet::applicantFor($by)->id, ...$overrides]);
+    }
+
+    it('offers the Authority itself only to who may ask for its vehicles', function () {
+        $this->actingAs($this->registrar)
+            ->get(route('admin.permits.create'))
+            ->assertInertia(fn (Assert $page) => $page->where('institution', null));
+
+        $this->actingAs($this->admin)
+            ->get(route('admin.permits.create'))
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('institution.id', InstitutionFleet::applicantFor($this->admin)->id)
+                ->where('institution.organization', InstitutionFleet::organization()->localizedName(app()->getLocale())));
+
+        // One record, however often the form is opened.
+        expect(User::query()->where('organization_id', InstitutionFleet::organization()->id)->count())->toBe(1);
+
+        $this->actingAs($this->registrar)
+            ->post(route('admin.permits.store'), ownVehiclesForm($this->admin))
+            ->assertSessionHasErrors('applicant_id');
+
+        $this->actingAs($this->registrar)
+            ->getJson(route('admin.permits.organizations', ['search' => InstitutionFleet::organization()->name_am]))
+            ->assertJsonCount(0, 'data');
+    });
+
+    it('takes them through every step of the form and the queue, without the fee', function () {
+        $this->actingAs($this->admin)
+            ->post(route('admin.permits.store'), ownVehiclesForm($this->admin))
+            ->assertSessionHasNoErrors();
+
+        $permit = Permit::query()->with('vehicles')->sole();
+
+        expect($permit->is_institutional)->toBeTrue()
+            ->and($permit->status)->toBe(PermitStatus::Submitted)
+            ->and($permit->organization_id)->toBe(InstitutionFleet::organization()->id)
+            ->and($permit->letter_number)->not->toBeNull()
+            ->and($permit->vehicles)->toHaveCount(2)
+            ->and(InstitutionFleet::vehicles()->count())->toBe(2);
+
+        // The request is opened and listed as any request registered at the office.
+        $this->actingAs($this->admin)->get(route('admin.permits.show', $permit))->assertOk();
+        $this->actingAs($this->admin)->get(route('admin.permits.index'))
+            ->assertInertia(fn (Assert $page) => $page->where('permits.data.0.id', $permit->id));
+
+        $this->actingAs($this->admin)->post(route('staff.permits.start-review', $permit))->assertSessionHasNoErrors();
+        $this->actingAs($this->admin)->post(route('staff.permits.approve', $permit))->assertSessionHasNoErrors();
+
+        // Approved, it waits for the issuer, not for payment.
+        expect($permit->refresh()->status)->toBe(PermitStatus::PaymentConfirmed)
+            ->and($permit->fee_cents)->toBe(0)
+            ->and($permit->permit_number)->toStartWith('INS-');
+
+        $this->actingAs($this->admin)->post(route('staff.permits.issue', $permit))->assertSessionHasNoErrors();
+
+        expect($permit->refresh()->status)->toBe(PermitStatus::Issued);
+
+        // Issued, it is still in the list, and opens.
+        $this->actingAs($this->admin)->get(route('admin.permits.index'))
+            ->assertInertia(fn (Assert $page) => $page->has('permits.data', 1)->where('permits.data.0.id', $permit->id));
+        $this->actingAs($this->admin)->get(route('staff.permits.show', $permit))->assertOk();
+    });
+
+    it('can be returned for changes, as it has a form to correct', function () {
+        $this->actingAs($this->admin)
+            ->post(route('admin.permits.store'), ownVehiclesForm($this->admin))
+            ->assertSessionHasNoErrors();
+
+        $permit = Permit::query()->sole();
+
+        $this->actingAs($this->admin)->post(route('staff.permits.start-review', $permit))->assertSessionHasNoErrors();
+        $this->actingAs($this->admin)
+            ->post(route('staff.permits.request-changes', $permit), ['note' => 'Fix the dates'])
+            ->assertSessionHasNoErrors();
+
+        expect($permit->refresh()->status)->toBe(PermitStatus::ChangesRequested);
+
+        $this->actingAs($this->admin)->get(route('admin.permits.edit', $permit))->assertOk();
+    });
 });
 
 it('records the organization asking as the owner of its vehicles', function () {

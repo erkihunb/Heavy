@@ -1,4 +1,5 @@
 import { FormField } from '@/components/form-field';
+import InputError from '@/components/input-error';
 import { OrganizationLookup } from '@/components/organization-lookup';
 import type { OrganizationMatch } from '@/components/organization-lookup';
 import { errorsOf } from '@/components/permit-intake/form';
@@ -33,6 +34,8 @@ export function ApplicantStep({
     chooseExisting,
     known = null,
     locked,
+    own = false,
+    chooseInstitution,
 }: {
     form: IntakeForm;
     state: StepState;
@@ -44,6 +47,10 @@ export function ApplicantStep({
     known?: OrganizationMatch | null;
     /** Correcting a request: its organization, read only. */
     locked?: LockedApplicant;
+    /** The request is for the Authority's own vehicles. */
+    own?: boolean;
+    /** Chooses the Authority itself; offered to who may ask for its vehicles. */
+    chooseInstitution?: () => void;
 }) {
     const { t } = useTranslation();
     const { data } = form;
@@ -107,13 +114,20 @@ export function ApplicantStep({
                 <legend className="mb-2 text-sm font-medium">
                     {t('applicants.intake.mode')}
                 </legend>
-                <div className="grid gap-3 @xl:grid-cols-2">
+                <div
+                    className={cn(
+                        'grid gap-3',
+                        chooseInstitution
+                            ? '@xl:grid-cols-3'
+                            : '@xl:grid-cols-2',
+                    )}
+                >
                     {[false, true].map((option) => (
                         <label
                             key={String(option)}
                             className={cn(
                                 'flex cursor-pointer items-start gap-3 rounded-card border p-4 transition-colors has-focus-visible:ring-[3px] has-focus-visible:ring-ring/50',
-                                existingMode === option
+                                existingMode === option && !own
                                     ? 'border-primary bg-primary/5'
                                     : 'border-border hover:bg-muted',
                             )}
@@ -121,7 +135,7 @@ export function ApplicantStep({
                             <input
                                 type="radio"
                                 name="applicant_mode"
-                                checked={existingMode === option}
+                                checked={existingMode === option && !own}
                                 onChange={() => chooseMode(option)}
                                 className="mt-0.5 size-4 accent-primary"
                             />
@@ -134,10 +148,42 @@ export function ApplicantStep({
                             </span>
                         </label>
                     ))}
+                    {chooseInstitution && (
+                        <label
+                            className={cn(
+                                'flex cursor-pointer items-start gap-3 rounded-card border p-4 transition-colors has-focus-visible:ring-[3px] has-focus-visible:ring-ring/50',
+                                own
+                                    ? 'border-primary bg-primary/5'
+                                    : 'border-border hover:bg-muted',
+                            )}
+                        >
+                            <input
+                                type="radio"
+                                name="applicant_mode"
+                                checked={own}
+                                onChange={chooseInstitution}
+                                className="mt-0.5 size-4 accent-primary"
+                            />
+                            <span className="text-sm font-semibold">
+                                {t('applicants.intake.mode_institution')}
+                            </span>
+                        </label>
+                    )}
                 </div>
             </fieldset>
 
-            {existingMode ? (
+            {own ? (
+                <div
+                    role="status"
+                    className="grid gap-1 rounded-md border border-primary/40 bg-primary/5 px-4 py-3 text-sm"
+                >
+                    <span className="font-semibold">
+                        {existing?.organization}
+                    </span>
+                    <span>{t('applicants.intake.mode_institution_hint')}</span>
+                    <InputError message={errors.applicant_id ?? errors.apply} />
+                </div>
+            ) : existingMode ? (
                 <OrganizationLookup
                     value={existing}
                     onChange={chooseExisting}

@@ -20,8 +20,8 @@ use Inertia\Testing\AssertableInertia as Assert;
  * requested by whoever holds institution-permits.issue and goes through
  * review and approval like any application. It pays no fee: once approved it
  * goes straight to the issuer, with a number series and a paper of its own
- * and the same check on the road. Once issued it leaves the office's
- * ordinary lists for its own page.
+ * and the same check on the road. It stays in the office's lists of permits
+ * once issued, and is left out of payments and reports.
  */
 
 beforeEach(function () {
@@ -239,9 +239,9 @@ it('passes the check on the road, and fails it once revoked', function () {
     $this->actingAs($this->admin)->post(route('staff.institution-permits.store'), institutionPermitInput($vehicle))->assertSessionHasNoErrors();
 });
 
-it('keeps issued institution permits out of the office\'s ordinary lists', function () {
+it('lists issued institution permits with every other permit, but not among those paid for', function () {
     $vehicle = registerInstitutionVehicle($this->admin, 'AA-3-B12345');
-    giveInstitutionPermit($this->admin, $vehicle);
+    $permit = giveInstitutionPermit($this->admin, $vehicle);
 
     expect(Permit::query()->ordinary()->count())->toBe(0);
 
@@ -257,7 +257,13 @@ it('keeps issued institution permits out of the office\'s ordinary lists', funct
 
     $this->actingAs($this->admin)
         ->get(route('staff.permits.index', ['all' => 1]))
-        ->assertInertia(fn (Assert $page) => $page->where('permits.data', []));
+        ->assertInertia(fn (Assert $page) => $page->has('permits.data', 1)->where('permits.data.0.id', $permit->id));
+
+    $this->actingAs($this->admin)
+        ->get(route('admin.permits.index'))
+        ->assertInertia(fn (Assert $page) => $page->has('permits.data', 1)->where('permits.data.0.id', $permit->id));
+
+    $this->actingAs($this->admin)->get(route('staff.permits.show', $permit))->assertOk();
 });
 
 it('lists, changes and removes the institution\'s vehicles on their own page', function () {

@@ -86,9 +86,8 @@ class PermitReviewController extends Controller
         $like = fn (string $term): string => '%'.addcslashes($term, '%_\\').'%';
 
         $permits = Permit::query()
-            // The Authority's own vehicles are reviewed, approved and issued here too;
-            // once issued they are listed on their own page.
-            ->where(fn (Builder $query) => $query->ordinary()->orWhereNotIn('status', Permit::ISSUED_STATUSES))
+            // The Authority's own vehicles are reviewed, approved and issued here too,
+            // and stay listed once issued, as every permit does.
             ->with(['vehicles.vehicleType', 'organization', 'branch', 'applicant', 'recommender'])
             ->whereNotIn('status', PermitStatus::hiddenFromStaff())
             // Staff placed at a branch work on that branch's applications only.
@@ -107,21 +106,8 @@ class PermitReviewController extends Controller
             ->when($submittedFrom !== null, fn (Builder $query) => $query->where('submitted_at', '>=', $submittedFrom->startOfDay()->utc()))
             ->when($submittedTo !== null, fn (Builder $query) => $query->where('submitted_at', '<=', $submittedTo->endOfDay()->utc()))
             // A letter's vehicles are decided, paid for and issued together: while waiting
-            // for one of those, they are one row — the first vehicle at that stage — for
-            // everyone, Reviewers included.
-            ->where(fn (Builder $query) => $query
-                ->whereNull('request_letter_id')
-                ->orWhereNotIn('status', self::LETTER_STAGES)
-                ->orWhereNotExists(fn ($sibling) => $sibling
-                    ->selectRaw('1')
-                    ->from('permits as sibling')
-                    ->whereColumn('sibling.request_letter_id', 'permits.request_letter_id')
-                    ->whereColumn('sibling.id', '<', 'permits.id')
-                    ->where(fn ($stage) => $stage
-                        ->whereColumn('sibling.status', 'permits.status')
-                        ->orWhere(fn ($review) => $review
-                            ->whereIn('permits.status', self::REVIEW_STAGES)
-                            ->whereIn('sibling.status', self::REVIEW_STAGES)))))
+            // for one of those, they are one row for everyone, Reviewers included.
+            ->oneRowPerLetter()
             // Oldest first: the application that has waited longest is on top.
             ->orderBy('submitted_at')
             ->orderBy('id')

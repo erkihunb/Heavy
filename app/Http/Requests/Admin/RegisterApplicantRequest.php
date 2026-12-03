@@ -8,6 +8,7 @@ use App\Data\WalkInPermitData;
 use App\Domain\Permits\FeeCalculator;
 use App\Domain\Permits\ValidityRules;
 use App\Domain\Vehicles\PlateNumber;
+use App\Enums\Permission;
 use App\Enums\PermitType;
 use App\Exceptions\DuplicateVehiclePlate;
 use App\Http\Requests\Applicant\OrganizationRequest;
@@ -391,6 +392,13 @@ class RegisterApplicantRequest extends OrganizationRequest
         $applicant = User::query()->find((int) $value);
 
         if ($applicant === null || ! $applicant->isApplicant() || $applicant->organization_id === null) {
+            $fail(__('applicants.intake.existing_unknown'));
+
+            return;
+        }
+
+        // The Authority's own vehicles are asked for by who may ask for them.
+        if ($applicant->organization?->is_institution && ! ($this->user()?->can(Permission::IssueInstitutionPermits->value) ?? false)) {
             $fail(__('applicants.intake.existing_unknown'));
         }
     }

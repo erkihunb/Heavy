@@ -36,6 +36,8 @@ return [
         'mode_new' => 'New organisation',
         'mode_new_hint' => 'Register the person and the organisation with this request.',
         'mode_existing' => 'Already registered',
+        'mode_institution' => 'The Authority’s own vehicle',
+        'mode_institution_hint' => 'The request goes through every step as any other, but no fee is charged. The rate below only sets how many days the permit runs.',
         'mode_existing_hint' => 'A new request for an organisation on record.',
         'lookup' => 'Find the organisation',
         'lookup_hint' => 'Name, e-mail, organisation, TIN or phone; at least 2 characters.',

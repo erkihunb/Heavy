@@ -73,21 +73,25 @@ class DashboardController extends Controller
         // Permits this person may count: those of the branches they work at.
         $permits = fn (): Builder => $scope->apply(Permit::query()->ordinary(), 'branch_id');
 
+        // What waits in the review queue, counted as the queue lists it: the number on a
+        // card is the number of rows its link opens (a letter's vehicles are one row).
+        $queue = fn (): Builder => Permit::query()->inBranchOf($user)->oneRowPerLetter();
+
         $counts = [
             'in_force' => $seesPermits
                 ? $permits()->inEffectiveStatus(PermitStatus::Active)->count()
                 : null,
             'waiting_review' => $reviews
-                ? Permit::query()->inBranchOf($user)->whereIn('status', [PermitStatus::Submitted, PermitStatus::UnderReview])->count()
+                ? $queue()->inStatusGroup(PermitStatus::Submitted)->count()
                 : null,
             'expiring' => $seesPermits
                 ? $permits()->where('status', PermitStatus::Issued)->whereBetween('valid_to', [$today->toDateString(), $expiringUntil])->count()
                 : null,
             'to_collect' => $collects
-                ? Permit::query()->inBranchOf($user)->where('status', PermitStatus::AwaitingPayment)->count()
+                ? $queue()->inStatusGroup(PermitStatus::AwaitingPayment)->count()
                 : null,
             'to_issue' => $issues
-                ? Permit::query()->inBranchOf($user)->where('status', PermitStatus::PaymentConfirmed)->count()
+                ? $queue()->inStatusGroup(PermitStatus::PaymentConfirmed)->count()
                 : null,
             'scans_today' => $officer
                 ? VerificationScan::query()->where('scanned_at', '>=', now((string) config('localization.display_timezone'))->startOfDay()->utc())->count()

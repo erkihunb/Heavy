@@ -54,7 +54,9 @@ class PermitRegisterController extends Controller
 
         $like = fn (string $term): string => '%'.addcslashes($term, '%_\\').'%';
 
-        $base = fn (): Builder => Permit::query()->ordinary()
+        // The Authority's own vehicles are listed here with every other permit, before
+        // and after they are issued; only payments and reports leave them out.
+        $base = fn (): Builder => Permit::query()
             ->inBranchOf($viewer)
             ->visibleIssuedTo($viewer)
             ->when(! $registrar, fn (Builder $query) => $query->whereNotIn('status', PermitStatus::hiddenFromStaff()))
