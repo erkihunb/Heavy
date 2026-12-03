@@ -250,14 +250,14 @@
         $text = array_replace_recursive($text, [
             'am' => [
                 'title' => 'የተቋም ተሽከርካሪ መንቀሳቀሻ ፈቃድ',
-                'ribbon' => 'የባለሥልጣኑ የራሱ ተሽከርካሪ · ከክፍያ ነፃ',
+                'ribbon' => 'የባለሥልጣኑ ተሽከርካሪ',
                 'entries' => ['organisation' => 'የተሽከርካሪው ባለቤት ተቋም', 'receipt' => 'ክፍያ', 'route' => 'የሚንቀሳቀስበት መስመር'],
                 'exempt' => 'ከክፍያ ነፃ (የተቋሙ የራሱ ተሽከርካሪ)',
                 'anywhere' => 'በከተማው ውስጥ በማንኛውም መስመር',
             ],
             'en' => [
                 'title' => 'Movement permit for an institution vehicle',
-                'ribbon' => "THE AUTHORITY'S OWN VEHICLE · FREE OF CHARGE",
+                'ribbon' => "THE AUTHORITY'S VEHICLE",
                 'entries' => ['organisation' => 'Institution owning the vehicle', 'receipt' => 'Fee', 'route' => 'Route'],
                 'exempt' => "Exempt (the institution's own vehicle)",
                 'anywhere' => 'Any route in the city',
