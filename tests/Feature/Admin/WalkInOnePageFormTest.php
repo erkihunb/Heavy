@@ -1,10 +1,12 @@
 <?php
 
+use App\Actions\Permits\SubmitPermit;
 use App\Domain\Institution\InstitutionFleet;
 use App\Domain\Permits\FeeCalculator;
 use App\Domain\Permits\ValidityRules;
 use App\Enums\PermitStatus;
 use App\Enums\Role;
+use App\Exceptions\PermitRuleViolation;
 use App\Models\FeeSchedule;
 use App\Models\Organization;
 use App\Models\Permit;
@@ -201,6 +203,28 @@ describe('the Authority\'s own vehicles', function () {
         expect($permit->refresh()->status)->toBe(PermitStatus::ChangesRequested);
 
         $this->actingAs($this->admin)->get(route('admin.permits.edit', $permit))->assertOk();
+    });
+
+    it('is sent for review whatever the fee schedule says, as it pays nothing', function () {
+        $this->actingAs($this->admin)
+            ->post(route('admin.permits.store'), ownVehiclesForm($this->admin))
+            ->assertSessionHasNoErrors();
+
+        $permit = Permit::query()->sole();
+        $permit->forceFill(['status' => PermitStatus::Draft, 'submitted_at' => null])->save();
+
+        FeeSchedule::query()->delete();
+        FeeCalculator::forgetCache();
+
+        app(SubmitPermit::class)->handle($permit, $permit->applicant);
+
+        expect($permit->refresh()->status)->toBe(PermitStatus::Submitted);
+
+        // Any other request still waits for its fee.
+        $permit->forceFill(['status' => PermitStatus::Draft, 'is_institutional' => false])->save();
+
+        expect(fn () => app(SubmitPermit::class)->handle($permit, $permit->applicant))
+            ->toThrow(fn (PermitRuleViolation $e) => expect($e->rule)->toBe('fee_not_set_for_registration'));
     });
 });
 

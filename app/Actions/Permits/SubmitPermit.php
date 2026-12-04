@@ -50,8 +50,9 @@ class SubmitPermit
             $this->vehicles->ensureComplete($permit);
 
             // A permit the fee schedule has no fee for could never be approved:
-            // it is not sent for review until an Admin adds the fee.
-            if ($this->fees->amountForPermit($permit, ValidityRules::today()) === null) {
+            // it is not sent for review until an Admin adds the fee. The Authority's
+            // own vehicles pay nothing, so the schedule does not hold them back.
+            if (! $permit->is_institutional && $this->fees->amountForPermit($permit, ValidityRules::today()) === null) {
                 throw new PermitRuleViolation('fee_not_set_for_registration');
             }
 

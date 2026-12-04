@@ -183,6 +183,11 @@ class RegisterApplicantRequest extends OrganizationRequest
                     return;
                 }
 
+                // The Authority's own vehicles pay nothing: no fee is looked for.
+                if ($this->forInstitution()) {
+                    return;
+                }
+
                 $days = $this->validFrom()->diffInDays($this->validTo()) + 1;
                 $type = PermitType::from($this->string('permit_type')->toString());
 
@@ -380,6 +385,17 @@ class RegisterApplicantRequest extends OrganizationRequest
         abort_if($permit === null, 422);
 
         return $permit;
+    }
+
+    /**
+     * Whether the request is for the Authority's own vehicles, which are free of the fee.
+     */
+    private function forInstitution(): bool
+    {
+        return $this->filled('applicant_id') && User::query()
+            ->whereKey((int) $this->input('applicant_id'))
+            ->whereRelation('organization', 'is_institution', true)
+            ->exists();
     }
 
     /**
